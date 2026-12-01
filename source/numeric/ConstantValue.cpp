@@ -524,13 +524,42 @@ ConstantValue ConstantValue::convertToStr() const {
     return result;
 }
 
+namespace {
+
+// A string literal assigned to an unpacked array of bytes puts each of its 8 bit
+// chunks in an element, a zero chunk included [5.9], so unlike a conversion to a
+// string [6.16] no chunk is removed. The elements are bytes, a 2-state type, so x
+// and z bits read as 0 [6.11.2].
+std::string bytesOf(const SVInt& value) {
+    SVInt val = value;
+    val.flattenUnknowns();
+    int32_t msb = int32_t(val.getBitWidth() - 1);
+    int32_t extraBits = int32_t(val.getBitWidth() % 8);
+
+    std::string result;
+    result.reserve((val.getBitWidth() + 7) / 8);
+    if (extraBits) {
+        result.push_back(char(val.slice(msb, msb - extraBits + 1).as<uint8_t>().value_or(0)));
+        msb -= extraBits;
+    }
+
+    while (msb >= 7) {
+        result.push_back(char(val.slice(msb, msb - 7).as<uint8_t>().value_or(0)));
+        msb -= 8;
+    }
+
+    return result;
+}
+
+} // namespace
+
 ConstantValue ConstantValue::convertToByteArray(bitwidth_t size, bool isSigned) const {
     if (isUnpacked())
         return *this;
 
     std::string result;
     if (isInteger())
-        result = convertToStr().str();
+        result = bytesOf(integer());
     else if (isString())
         result = str();
     else
@@ -559,7 +588,7 @@ ConstantValue ConstantValue::convertToByteQueue(bool isSigned) const {
 
     std::string result;
     if (isInteger())
-        result = convertToStr().str();
+        result = bytesOf(integer());
     else if (isString())
         result = str();
     else

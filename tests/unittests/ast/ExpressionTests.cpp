@@ -1604,6 +1604,35 @@ endmodule
     CHECK(get("m.e") == "[8'sd65,8'sd66,8'sd67]");
 }
 
+TEST_CASE("String literal with a zero byte assigned to unpacked array of bytes") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    typedef byte ba4_t[0:3];
+    typedef byte bd_t[];
+    typedef byte bq_t[$];
+    localparam ba4_t a = "A\0B";
+    localparam ba4_t b = "\0A";
+    localparam bd_t c = "A\0B";
+    localparam bq_t d = "A\0B";
+    localparam ba4_t e = ba4_t'("A\0B");
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto get = [&](std::string_view name) {
+        return root.lookupName<ParameterSymbol>(name).getValue().toString();
+    };
+    CHECK(get("m.a") == "[8'sd65,8'sd0,8'sd66,8'sd0]");
+    CHECK(get("m.b") == "[8'sd0,8'sd65,8'sd0,8'sd0]");
+    CHECK(get("m.c") == "[8'sd65,8'sd0,8'sd66]");
+    CHECK(get("m.d") == "[8'sd65,8'sd0,8'sd66]");
+    CHECK(get("m.e") == "[8'sd65,8'sd0,8'sd66,8'sd0]");
+}
+
 auto testBitstream(const std::string& text, DiagCode code = DiagCode()) {
     const auto& fullText = "module Top; " + text + " endmodule";
     auto tree = SyntaxTree::fromText(fullText);
