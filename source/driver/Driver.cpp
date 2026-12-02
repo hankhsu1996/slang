@@ -382,9 +382,6 @@ void Driver::addStandardArgs() {
                 "--allow-virtual-iface-with-override",
                 "Allow interface instances that are bind/defparam targets to be assigned "
                 "to virtual interfaces");
-    addCompFlag(CompilationFlags::AllowVirtualIfaceHierRefs, "--allow-virtual-iface-hier-refs",
-                "Allow interfaces whose code contains hierarchical references to objects "
-                "outside the interface to be used in virtual interfaces");
     addCompFlag(CompilationFlags::AllowArrayConcatAssignPattern,
                 "--allow-array-concat-assign-pattern",
                 "Allow assignment pattern expressions to be used in unpacked array "

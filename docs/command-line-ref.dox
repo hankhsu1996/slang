@@ -695,13 +695,6 @@ Allow interface instances that are bind/defparam targets to be assigned to virtu
 SystemVerilog doesn't permit this, but some tools allow it anyway so this flag can be used
 for compatibility purposes.
 
-`--allow-virtual-iface-hier-refs`
-
-Allow interfaces whose code contains hierarchical references to objects outside the interface
-to be used in virtual interfaces. SystemVerilog doesn't permit this. Each instance assigned to
-a virtual interface resolves those references from where it stands. A reference in the type
-of a declaration is still an error, since a virtual interface type has one shape.
-
 `--allow-array-concat-assign-pattern`
 
 Allow assignment pattern expressions to be used in unpacked array concatenations.

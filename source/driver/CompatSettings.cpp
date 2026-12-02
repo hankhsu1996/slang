@@ -45,8 +45,7 @@ static constexpr CompilationFlags allCompFlags[] = {
     VCS_COMP_FLAGS,
     CompilationFlags::AllowTopLevelIfacePorts,
     CompilationFlags::AllowUnnamedGenerate,
-    CompilationFlags::AllowVirtualIfaceWithOverride,
-    CompilationFlags::AllowVirtualIfaceHierRefs
+    CompilationFlags::AllowVirtualIfaceWithOverride
 };
 
 #define VCS_ANALYSIS_FLAGS \
