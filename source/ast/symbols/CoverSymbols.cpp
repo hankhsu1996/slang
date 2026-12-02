@@ -126,8 +126,8 @@ static void addProperty(Scope& scope, std::string_view name, VariableLifetime li
 
     // Writing the options as a whole writes each of them, so the whole
     // is immutable if any one of them is.
-    for (auto& field : structBuilder.type.membersOfType<FieldSymbol>()) {
-        if (field.flags.has(VariableFlags::ImmutableCoverageOption)) {
+    for (auto field : structBuilder.type.fields) {
+        if (field->flags.has(VariableFlags::ImmutableCoverageOption)) {
             prop.flags |= VariableFlags::ImmutableCoverageOption;
             break;
         }
