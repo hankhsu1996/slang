@@ -31,7 +31,7 @@ enum class SLANG_EXPORT VariableFlags : uint16_t {
     CompilerGenerated = 1 << 1,
 
     /// The variable is a coverage option that is not modifiable outside of
-    /// the covergroup declaration.
+    /// the covergroup declaration, or a set of options holding one.
     ImmutableCoverageOption = 1 << 2,
 
     /// The variable is a formal argument of an overridden sample method in a covergroup.

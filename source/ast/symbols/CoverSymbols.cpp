@@ -123,6 +123,16 @@ static void addProperty(Scope& scope, std::string_view name, VariableLifetime li
                                                     Visibility::Public);
     prop.setType(structBuilder.type);
     prop.flags |= VariableFlags::CompilerGenerated;
+
+    // Writing the options as a whole writes each of them, so the whole
+    // is immutable if any one of them is.
+    for (auto& field : structBuilder.type.membersOfType<FieldSymbol>()) {
+        if (field.flags.has(VariableFlags::ImmutableCoverageOption)) {
+            prop.flags |= VariableFlags::ImmutableCoverageOption;
+            break;
+        }
+    }
+
     scope.addMember(prop);
 }
 

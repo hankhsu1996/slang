@@ -392,6 +392,18 @@ static bool canConnectToRefArg(const ASTContext& context, const Expression& expr
     return canConnectPartToRefArg(context, expr, argFlags, allowPackedSelects);
 }
 
+// A ref that is not const lets whatever it is bound to be written through it,
+// so binding one to a coverage option is checked as a write of that option.
+static bool checkRefToCoverOption(const ASTContext& context, const Expression& expr,
+                                  SourceLocation location, bool allowPackedSelects) {
+    auto sym = expr.getSymbolReference(allowPackedSelects);
+    if (!sym || !VariableSymbol::isKind(sym->kind) ||
+        !sym->as<VariableSymbol>().flags.has(VariableFlags::ImmutableCoverageOption)) {
+        return true;
+    }
+    return expr.requireLValue(context, location);
+}
+
 const Expression& Expression::bindRefArg(const Type& lhs, bitmask<VariableFlags> argFlags,
                                          const ExpressionSyntax& rhs, const ASTContext& context) {
     auto& comp = context.getCompilation();
@@ -438,6 +450,9 @@ const Expression& Expression::bindRefArg(const Type& lhs, bitmask<VariableFlags>
         context.addDiag(code, expr.sourceRange);
         return badExpr(comp, &expr);
     }
+
+    if (!isConstRef && !checkRefToCoverOption(context, expr, {}, allowPackedSelects))
+        return badExpr(comp, &expr);
 
     if (!lhs.isEquivalent(*expr.type)) {
         auto& diag = context.addDiag(diag::RefTypeMismatch, expr.sourceRange);
@@ -488,7 +503,7 @@ bool Expression::checkConnectionDirection(const Expression& expr, ArgumentDirect
                     << expr.sourceRange;
                 return false;
             }
-            return true;
+            return checkRefToCoverOption(context, expr, loc, /* allowPackedSelects */ false);
     }
     SLANG_UNREACHABLE;
 }

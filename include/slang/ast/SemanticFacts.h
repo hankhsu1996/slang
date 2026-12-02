@@ -110,9 +110,12 @@ enum class SLANG_EXPORT AssignFlags : uint8_t {
     InConcat = 1 << 1,
 
     /// The assignment is for an inout port of a module / interface / program.
-    InOutPort = 1 << 2
+    InOutPort = 1 << 2,
+
+    /// The assignment is to a select of the value: an element, a range, or a member.
+    InSelect = 1 << 3
 };
-SLANG_BITMASK(AssignFlags, InOutPort)
+SLANG_BITMASK(AssignFlags, InSelect)
 
 /// A helper class that can extract semantic AST information from
 /// tokens and syntax nodes.

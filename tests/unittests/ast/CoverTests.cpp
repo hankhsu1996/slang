@@ -244,6 +244,66 @@ endmodule
     CHECK(diags[7].code == diag::CoverOptionImmutable);
 }
 
+TEST_CASE("Coverage options written whole or bound by reference") {
+    auto options = optionsFor(LanguageVersion::v1800_2023);
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int a_var, b_var;
+    covergroup cg;
+        a: coverpoint a_var;
+        b: coverpoint b_var;
+        c: cross a, b;
+    endgroup
+
+    cg g1 = new, g2 = new;
+    var type(g1.option) saved;
+
+    task automatic set_out(output type(g1.option) o);
+        o = g2.option;
+    endtask
+    task automatic set_ref(ref type(g1.option) o);
+        o.per_instance = 1;
+    endtask
+    task automatic set_const_ref(const ref type(g1.option) o);
+    endtask
+    task automatic set_bit(ref bit b);
+    endtask
+    task automatic set_int(ref int i);
+    endtask
+
+    initial begin
+        g1.option = g2.option;
+        g1.option <= g2.option;
+        set_out(g1.option);
+        set_ref(g1.option);
+        void'($cast(g1.option, g2.option));
+        cg::type_option = cg::type_option;
+        g1.a.option = g2.a.option;
+        cg::a::type_option = cg::a::type_option;
+        g1.c.option = g2.c.option;
+        set_bit(g1.option.per_instance);
+        g1.option.auto_bin_max[3:0] = 1;
+
+        g1.c.type_option = g2.c.type_option;
+        set_int(g1.option.weight);
+        set_const_ref(g1.option);
+        saved = g1.option;
+        saved.per_instance = 1;
+        set_ref(saved);
+    end
+endmodule
+)",
+                                     options);
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 11);
+    for (auto& diag : diags)
+        CHECK(diag.code == diag::CoverOptionImmutable);
+}
+
 TEST_CASE("Coverage options inside class") {
     auto tree = SyntaxTree::fromText(R"(
 class txn;

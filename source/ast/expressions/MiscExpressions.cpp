@@ -273,6 +273,22 @@ bool ValueExpressionBase::checkLValue(const ASTContext& context, const ValueSymb
             }
         }
 
+        // Writing a covergroup's options whole sets every option they hold, including
+        // the ones only the covergroup, coverpoint, or cross that declares them can set.
+        if (var.flags.has(VariableFlags::ImmutableCoverageOption) &&
+            !flags.has(AssignFlags::InSelect) && var.getParentScope() != context.scope) {
+            auto& options = var.getType().getCanonicalType().as<Scope>();
+            for (auto& option : options.membersOfType<FieldSymbol>()) {
+                if (option.flags.has(VariableFlags::ImmutableCoverageOption)) {
+                    if (!assignLoc)
+                        assignLoc = varRange.start();
+
+                    context.addDiag(diag::CoverOptionImmutable, assignLoc) << option.name;
+                    return false;
+                }
+            }
+        }
+
         if (var.flags.has(VariableFlags::CheckerFreeVariable) &&
             !flags.has(AssignFlags::NonBlocking)) {
             return reportErr(diag::BlockingAssignToFreeVar);

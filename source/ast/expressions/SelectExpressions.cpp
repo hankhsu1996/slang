@@ -127,7 +127,7 @@ bool requireLValueHelper(const T& expr, const ASTContext& context, SourceLocatio
         }
     }
 
-    return val.requireLValue(context, location, flags);
+    return val.requireLValue(context, location, flags | AssignFlags::InSelect);
 }
 
 Expression& ElementSelectExpression::fromSyntax(Compilation& compilation, Expression& value,
@@ -1351,23 +1351,6 @@ LValue MemberAccessExpression::evalLValueImpl(EvalContext& context) const {
     return lval;
 }
 
-static bool isWithinCovergroup(const Symbol& field, const Scope& usageScope) {
-    const Scope* scope = field.getParentScope();
-    while (scope) {
-        switch (scope->asSymbol().kind) {
-            case SymbolKind::CovergroupType:
-            case SymbolKind::CovergroupBody:
-            case SymbolKind::Coverpoint:
-            case SymbolKind::CoverCross:
-                return scope == &usageScope;
-            default:
-                scope = scope->asSymbol().getParentScope();
-                break;
-        }
-    }
-    return false;
-}
-
 bool MemberAccessExpression::requireLValueImpl(const ASTContext& context, SourceLocation location,
                                                bitmask<AssignFlags> flags) const {
     // If this is a selection of a class or covergroup member, assignability depends only
@@ -1388,20 +1371,28 @@ bool MemberAccessExpression::requireLValueImpl(const ASTContext& context, Source
         return false;
     }
 
+    // Only a covergroup's own options are immutable, outside the covergroup, coverpoint,
+    // or cross that declares them; a copy of them is an ordinary struct.
+    auto sym = value().getSymbolReference();
     if (VariableSymbol::isKind(member.kind) &&
-        member.as<VariableSymbol>().flags.has(VariableFlags::ImmutableCoverageOption) &&
-        !isWithinCovergroup(member, *context.scope)) {
+        member.as<VariableSymbol>().flags.has(VariableFlags::ImmutableCoverageOption) && sym &&
+        VariableSymbol::isKind(sym->kind) &&
+        sym->as<VariableSymbol>().flags.has(VariableFlags::ImmutableCoverageOption) &&
+        sym->getParentScope() != context.scope) {
+        if (!location)
+            location = sourceRange.start();
+
         context.addDiag(diag::CoverOptionImmutable, location) << member.name;
         return false;
     }
 
-    if (auto sym = value().getSymbolReference(); sym && sym->kind == SymbolKind::Net) {
+    if (sym && sym->kind == SymbolKind::Net) {
         auto& net = sym->as<NetSymbol>();
         if (net.netType.netKind == NetType::UserDefined)
             context.addDiag(diag::UserDefPartialDriver, sourceRange) << net.name;
     }
 
-    return value().requireLValue(context, location, flags);
+    return value().requireLValue(context, location, flags | AssignFlags::InSelect);
 }
 
 bool MemberAccessExpression::isEquivalentImpl(const MemberAccessExpression& rhs) const {
