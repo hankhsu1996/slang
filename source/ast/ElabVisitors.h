@@ -17,6 +17,28 @@ namespace slang::ast {
 
 using namespace syntax;
 
+// This visitor elaborates what the type a virtual interface names is made of: the
+// type of every declaration and the value of every parameter, in the interface's
+// body and in the instances it holds. A type inferred from an expression, such as
+// a coverpoint's, binds that expression too. The interface's code runs only in
+// the instances assigned to the virtual interface, so it is left alone.
+struct VirtualIfaceTypeVisitor : public ASTVisitor<VirtualIfaceTypeVisitor> {
+    template<typename T>
+    void handle(const T& symbol) {
+        if constexpr (std::is_base_of_v<Symbol, T>) {
+            if (auto declaredType = symbol.getDeclaredType())
+                declaredType->getType();
+
+            if constexpr (std::is_same_v<ParameterSymbol, T> ||
+                          std::is_same_v<EnumValueSymbol, T> ||
+                          std::is_same_v<SpecparamSymbol, T>) {
+                symbol.getValue();
+            }
+        }
+        visitDefault(symbol);
+    }
+};
+
 // This visitor is used to touch every node in the AST to ensure that all lazily
 // evaluated members have been realized and we have recorded every diagnostic.
 struct DiagnosticVisitor : public ASTVisitor<DiagnosticVisitor> {
@@ -468,7 +490,13 @@ struct DiagnosticVisitor : public ASTVisitor<DiagnosticVisitor> {
             compilation.virtualIfaceInstances.clear();
 
             for (auto inst : vii) {
-                inst->visit(*this);
+                if (compilation.hasFlag(CompilationFlags::AllowVirtualIfaceHierRefs)) {
+                    VirtualIfaceTypeVisitor typeVisitor;
+                    inst->visit(typeVisitor);
+                }
+                else {
+                    inst->visit(*this);
+                }
                 compilation.checkVirtualIfaceInstance(*inst);
             }
         }

@@ -929,6 +929,137 @@ endmodule
     }
 }
 
+TEST_CASE("AllowVirtualIfaceHierRefs flag") {
+    auto tree = SyntaxTree::fromText(R"(
+module Child;
+  localparam int N = 1;
+  int n;
+  function int f(); return 1; endfunction
+endmodule
+
+module Other;
+  localparam int N = 2;
+  int n;
+  function int f(); return 2; endfunction
+endmodule
+
+interface Inner;
+  function int h(); return child_inst.f(); endfunction
+endinterface
+
+interface Ifc;
+  Inner in();
+  int y = child_inst.N;
+  wire [31:0] w;
+  assign w = child_inst.f();
+  function int g(); return child_inst.f() + in.h(); endfunction
+  task t(); $root.top.x = 1; endtask
+  initial child_inst.n = 1;
+  always @(child_inst.n) y = child_inst.n;
+  covergroup cg;
+    int cp : coverpoint child_inst.n;
+  endgroup
+  cg c = new;
+endinterface
+
+module M;
+  Child child_inst();
+  Ifc ifc_inst();
+endmodule
+
+module N;
+  Other child_inst();
+  Ifc ifc_inst();
+endmodule
+
+class C;
+  virtual Ifc vif;
+endclass
+
+module top;
+  int x;
+  M m();
+  N n();
+  virtual Ifc vif = m.ifc_inst;
+  initial begin
+    automatic C c = new;
+    c.vif = n.ifc_inst;
+    x = vif.g() + c.vif.g() + vif.y;
+  end
+endmodule
+)");
+
+    SECTION("Allowed") {
+        CompilationOptions options;
+        options.flags |= CompilationFlags::AllowVirtualIfaceHierRefs;
+
+        Compilation compilation(options);
+        compilation.addSyntaxTree(tree);
+        NO_COMPILATION_ERRORS;
+    }
+
+    SECTION("Not allowed") {
+        Compilation compilation;
+        compilation.addSyntaxTree(tree);
+
+        auto diags = compilation.getAllDiagnostics().filter(DefaultIgnoreWarnings);
+        REQUIRE(!diags.empty());
+        for (auto& diag : diags)
+            CHECK(diag.code == diag::VirtualIfaceHierRef);
+    }
+}
+
+TEST_CASE("AllowVirtualIfaceHierRefs flag with a reference in a declaration's type") {
+    auto checkRefused = [](std::string_view ifcBody) {
+        auto tree = SyntaxTree::fromText(R"(
+module Child;
+  localparam int N = 3;
+  logic [N:0] v;
+endmodule
+
+interface Ifc;
+)" + std::string(ifcBody) + R"(
+endinterface
+
+module M;
+  Child child_inst();
+  Ifc ifc_inst();
+endmodule
+
+module top;
+  M m();
+  virtual Ifc vif = m.ifc_inst;
+endmodule
+)");
+
+        CompilationOptions options;
+        options.flags |= CompilationFlags::AllowVirtualIfaceHierRefs |
+                         CompilationFlags::AllowHierarchicalConst;
+
+        Compilation compilation(options);
+        compilation.addSyntaxTree(tree);
+
+        auto diags = compilation.getAllDiagnostics().filter(DefaultIgnoreWarnings);
+        REQUIRE(diags.size() == 1);
+        CHECK(diags[0].code == diag::VirtualIfaceHierRef);
+    };
+
+    SECTION("A parameter") {
+        checkRefused(R"(
+  localparam int P = child_inst.N;
+  logic [P:0] x;
+)");
+    }
+
+    SECTION("A coverpoint's type inferred from what it samples") {
+        checkRefused(R"(
+  covergroup cg;
+    coverpoint child_inst.v;
+  endgroup
+)");
+    }
+}
+
 TEST_CASE("Extern and export methods with instance caching") {
     auto tree = SyntaxTree::fromText(R"(
 interface I;
