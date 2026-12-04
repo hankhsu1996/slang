@@ -1191,6 +1191,13 @@ void Compilation::noteInstanceWithDefBind(const Symbol& instance) {
     instancesWithDefBinds[&def].push_back(&instance);
 }
 
+// DPI declarations that share a C identifier all link to one C symbol, so only
+// those in the design are compared. An uninstantiated scope links to nothing,
+// except in lint mode, where every scope counts as uninstantiated.
+static bool isDPIInDesign(const Scope& scope) {
+    return !scope.isUninstantiated() || scope.getCompilation().hasFlag(CompilationFlags::LintMode);
+}
+
 void Compilation::noteDPIExportDirective(const DPIExportSyntax& syntax, const Scope& scope) {
     SLANG_ASSERT(!isFrozen());
 
@@ -1265,7 +1272,11 @@ void Compilation::noteDPIExportDirective(const DPIExportSyntax& syntax, const Sc
     }
 
     sub.setDPICIdentifier(cId.valueText());
-    dpiExports.push_back(DPIExport{&sub, std::string(cId.valueText()), &syntax});
+
+    // An export outside the design is checked on its own above, but it is
+    // neither compared with the design's nor recorded as one of them.
+    if (isDPIInDesign(scope))
+        dpiExports.push_back(DPIExport{&sub, std::string(cId.valueText()), &syntax});
 }
 
 void Compilation::addOutOfBlockDecl(const Scope& scope, const ScopedNameSyntax& name,
@@ -2078,7 +2089,7 @@ void Compilation::checkDPIMethods(std::span<const SubroutineSymbol* const> dpiIm
         SLANG_ASSERT(scope);
 
         std::string_view cId = sub->getDPICIdentifier();
-        if (cId.empty())
+        if (cId.empty() || !isDPIInDesign(*scope))
             continue;
 
         auto [it, inserted] = nameMap.emplace(cId, sub);
