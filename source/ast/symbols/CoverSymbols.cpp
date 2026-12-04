@@ -117,11 +117,11 @@ void CoverageOptionSetter::serializeTo(ASTSerializer& serializer) const {
 }
 
 static void addProperty(Scope& scope, std::string_view name, VariableLifetime lifetime,
-                        const StructBuilder& structBuilder) {
+                        StructBuilder& structBuilder) {
     auto& comp = scope.getCompilation();
     auto& prop = *comp.emplace<ClassPropertySymbol>(name, SourceLocation::NoLocation, lifetime,
                                                     Visibility::Public);
-    prop.setType(structBuilder.type);
+    prop.setType(structBuilder.finish());
     prop.flags |= VariableFlags::CompilerGenerated;
 
     // Writing the options as a whole writes each of them, so the whole
@@ -990,7 +990,7 @@ void CoverCrossSymbol::addBody(const syntax::CoverCrossSyntax& syntax, const Sco
         valType.addField(item->name, item->declaredType.getType());
 
     auto valType_t = comp.emplace<TypeAliasType>("CrossValType", location);
-    valType_t->targetType.setType(valType.type);
+    valType_t->targetType.setType(valType.finish());
     body->addMember(*valType_t);
 
     auto queueType = comp.emplace<QueueType>(*valType_t, 0u);
