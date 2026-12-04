@@ -3654,3 +3654,36 @@ endmodule
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
 }
+
+TEST_CASE("Bin names with allow-use-before-declare don't hide outer identifiers") {
+    auto tree = SyntaxTree::fromText(R"(
+module top;
+    typedef enum logic [1:0] {LOAD, STORE, NOP} op_e;
+    localparam logic [1:0] W = 1;
+    op_e op;
+    logic [1:0] a, b;
+    logic clk;
+    covergroup cg @(posedge clk);
+        coverpoint op {
+            bins LOAD = {LOAD};
+            bins early = {STORE};
+            ignore_bins STORE = {STORE};
+            illegal_bins NOP = {NOP};
+        }
+        ca: coverpoint a;
+        cb: coverpoint b;
+        ab: cross ca, cb {
+            bins W = binsof(ca) intersect {W};
+        }
+    endgroup
+    cg c = new;
+endmodule
+)");
+
+    CompilationOptions options;
+    options.flags |= CompilationFlags::AllowUseBeforeDeclare;
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+}
