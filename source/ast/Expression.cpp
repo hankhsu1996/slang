@@ -585,6 +585,29 @@ std::optional<ConstantRange> Expression::evalSelector(EvalContext& context,
     }
 }
 
+// Whether the target expression `expr` names a net or a part of one.
+static bool isNetTarget(const Expression& expr) {
+    const Expression* current = &expr;
+    while (true) {
+        switch (current->kind) {
+            case ExpressionKind::NamedValue:
+            case ExpressionKind::HierarchicalValue:
+                return current->as<ValueExpressionBase>().symbol.kind == SymbolKind::Net;
+            case ExpressionKind::ElementSelect:
+                current = &current->as<ElementSelectExpression>().value();
+                break;
+            case ExpressionKind::RangeSelect:
+                current = &current->as<RangeSelectExpression>().value();
+                break;
+            case ExpressionKind::MemberAccess:
+                current = &current->as<MemberAccessExpression>().value();
+                break;
+            default:
+                return false;
+        }
+    }
+}
+
 bool Expression::requireLValue(const ASTContext& context, SourceLocation location,
                                bitmask<AssignFlags> flags) const {
     switch (kind) {
@@ -629,6 +652,20 @@ bool Expression::requireLValue(const ASTContext& context, SourceLocation locatio
                     auto loc = location ? location : op.operand->sourceRange.start();
                     context.addDiag(diag::NonblockingDynamicAssign, loc) << op.operand->sourceRange;
                     return false;
+                }
+
+                // A net's target selects only by constant expressions (net_lvalue in
+                // A.8.5), and a with range unpacking into a net array is such a select.
+                if (op.withExpr && context.flags.has(ASTFlags::NonProcedural) &&
+                    isNetTarget(*op.operand)) {
+                    if (op.withExpr->kind == ExpressionKind::RangeSelect) {
+                        auto& range = op.withExpr->as<RangeSelectExpression>();
+                        if (!context.eval(range.left()) || !context.eval(range.right()))
+                            return false;
+                    }
+                    else if (!context.eval(op.withExpr->as<ElementSelectExpression>().selector())) {
+                        return false;
+                    }
                 }
 
                 if (!op.operand->requireLValue(context, location, flags | AssignFlags::InConcat))

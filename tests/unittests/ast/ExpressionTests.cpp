@@ -3603,6 +3603,36 @@ endmodule
         CHECK(d.code == diag::NonblockingDynamicAssign);
 }
 
+TEST_CASE("Streaming unpack into a with range of a net selects by constant expressions") {
+    auto tree = SyntaxTree::fromText(R"(
+typedef struct { logic [7:0] e[4]; } s_t;
+module m;
+    wire [7:0] w[4];
+    wire [7:0] u[4];
+    wire [7:0] x[2][4];
+    wire s_t s;
+    wire [7:0] c[4];
+    logic [7:0] v[4];
+    int i = 1;
+    localparam int P = 1;
+    assign {>> {w with [i +: 2]}} = 16'h1;
+    assign {>> {u with [i]}} = 8'h1;
+    assign {>> {x[0] with [i:i]}} = 8'h1;
+    assign {>> {s.e with [i +: 1]}} = 8'h1;
+    assign {>> {c with [P +: 2]}} = 16'h1;
+    assign {>> {v with [i +: 2]}} = 16'h1;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 4);
+    for (auto& d : diags)
+        CHECK(d.code == diag::ConstEvalNonConstVariable);
+}
+
 TEST_CASE("v1800-2023 clarification: static casts are assignment-like contexts") {
     auto tree = SyntaxTree::fromText(R"(
 module top;
