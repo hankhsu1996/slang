@@ -3575,6 +3575,34 @@ endmodule
         CHECK(d.code == diag::NonblockingDynamicAssign);
 }
 
+TEST_CASE("Non-blocking streaming unpack into a with range of a dynamic array") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int d[];
+    int q[$];
+    int fa[2][];
+    int f[4];
+    int n;
+    initial begin
+        {>> {d with [1 +: 1]}} <= 32'h9;
+        {>> {n, q with [0 +: n]}} <= 64'h9;
+        {>> {fa[0] with [1]}} <= 32'h9;
+        {>> {f with [1 +: 1]}} <= 32'h9;
+        {>> {n, q}} <= 64'h9;
+        {>> {q with [1 +: 1]}} = 32'h9;
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 3);
+    for (auto& d : diags)
+        CHECK(d.code == diag::NonblockingDynamicAssign);
+}
+
 TEST_CASE("v1800-2023 clarification: static casts are assignment-like contexts") {
     auto tree = SyntaxTree::fromText(R"(
 module top;

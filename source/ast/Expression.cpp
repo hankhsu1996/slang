@@ -622,6 +622,15 @@ bool Expression::requireLValue(const ASTContext& context, SourceLocation locatio
         case ExpressionKind::Streaming: {
             auto& stream = as<StreamingConcatenationExpression>();
             for (auto& op : stream.streams()) {
+                // A with range unpacks into elements of the array, which a
+                // nonblocking assignment may not write in a dynamically sized one.
+                if (op.withExpr && flags.has(AssignFlags::NonBlocking) &&
+                    op.operand->type->isDynamicallySizedArray()) {
+                    auto loc = location ? location : op.operand->sourceRange.start();
+                    context.addDiag(diag::NonblockingDynamicAssign, loc) << op.operand->sourceRange;
+                    return false;
+                }
+
                 if (!op.operand->requireLValue(context, location, flags | AssignFlags::InConcat))
                     return false;
             }
