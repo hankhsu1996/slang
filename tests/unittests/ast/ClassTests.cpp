@@ -5616,6 +5616,10 @@ endclass
 class B extends A;
     function void f();
         int x = foo;
+        int z = super.baz;
+        int w = A::qux;
+        A a;
+        x = a.quux;
     endfunction
 endclass
 
@@ -5635,4 +5639,48 @@ endclass
     CHECK(std::get<std::string>(diags[0].args[0]) == "Nope");
     CHECK(diags[1].code == diag::UndeclaredIdentifier);
     CHECK(std::get<std::string>(diags[1].args[0]) == "bar");
+}
+
+TEST_CASE("Uninstantiated generic class with type parameter base members") {
+    auto tree = SyntaxTree::fromText(R"(
+class base;
+  function void configure();
+  endfunction
+
+  function string describe();
+    return "base";
+  endfunction
+endclass
+
+class debug #(type T = base) extends T;
+endclass
+
+class component #(type T = base) extends debug#(T);
+  function void run();
+    super.configure();
+    $display(describe());
+  endfunction
+endclass
+
+class other;
+endclass
+
+class user;
+  function void run();
+    component#(other) c;
+    c.configure();
+  endfunction
+endclass
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    // Only the concrete misuse should be reported, not the
+    // uninstantiated version of the generic class.
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 3);
+    CHECK(diags[0].code == diag::UnknownClassMember);
+    CHECK(diags[1].code == diag::UndeclaredIdentifier);
+    CHECK(diags[2].code == diag::UnknownMember);
 }
