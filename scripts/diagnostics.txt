@@ -863,6 +863,7 @@ error TaskInConstraint "cannot invoke tasks in constraints"
 error OutRefFuncConstraint "cannot call a function with ref or output arguments in constraints"
 error BadDisableSoft "target of 'disable soft' constraint must be a 'rand' variable"
 error BadSolveBefore "target of 'solve before' constraint must be a random variable"
+warning nonrand-struct-member NonRandStructMember "'{}' is not a random variable because it is an unpacked struct or union member that is not declared 'rand'"
 error BadProceduralAssign "lvalue of procedural assign/deassign must be a singular variable or concatenation of variables -- bit-selects, part-selects, and references to nets are disallowed"
 error BadForceNetType "force and release cannot be applied to nets with a user-defined nettype"
 error TimingInFuncNotAllowed "statements that pass time are not allowed in this context"
@@ -1331,7 +1332,7 @@ group default = { real-underflow real-overflow vector-overflow int-overflow unco
                   format-too-many-args clockvar-target-assign cross-ident-in-binsof ref-arg-in-fork-join
                   cannot-index-scalar string-in-constraint virtual-arg-name-mismatch virtual-visibility-mismatch
                   undefined-param-override redefinition redefinition-different-type command-line
-                  qualified-pure-virtual-call solve-before-type }
+                  qualified-pure-virtual-call solve-before-type nonrand-struct-member }
 
 group extra = { empty-member empty-stmt dup-import pointless-void-cast case-gen-none case-gen-dup
                 unused-result format-real ignored-slice task-ignored width-trunc dup-attr event-const
