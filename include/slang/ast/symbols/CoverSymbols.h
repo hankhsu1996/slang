@@ -18,6 +18,7 @@
 namespace slang::ast {
 
 class FormalArgumentSymbol;
+class IteratorSymbol;
 
 /// Represents a setter for a coverage option.
 class SLANG_EXPORT CoverageOptionSetter {
@@ -155,6 +156,12 @@ public:
     const Expression* getNumberOfBinsExpr() const;
     const Expression* getSetCoverageExpr() const;
     const Expression* getWithExpr() const;
+
+    /// The `item` iterator the with clause declares for each candidate value,
+    /// whether or not its expression refers to it, or nullptr if there is no
+    /// with clause.
+    const IteratorSymbol* getWithIterator() const;
+
     const BinsSelectExpr* getCrossSelectExpr() const;
     std::span<const Expression* const> getValues() const;
     std::span<const TransSet> getTransList() const;
@@ -178,6 +185,7 @@ private:
     mutable const Expression* iffExpr = nullptr;
     mutable const Expression* setCoverageExpr = nullptr;
     mutable const Expression* withExpr = nullptr;
+    mutable const IteratorSymbol* withIterator = nullptr;
     mutable const BinsSelectExpr* selectExpr = nullptr;
     mutable std::span<const Expression* const> values;
     mutable std::span<const TransSet> transList;
@@ -456,10 +464,16 @@ public:
     const Expression& filter;
     const Expression* matchesExpr;
 
+    /// The iterators the filter declares, one for each target of the parent
+    /// cross and in the same order, named as the target, whether or not the
+    /// filter refers to it.
+    std::span<const IteratorSymbol* const> iterators;
+
     BinSelectWithFilterExpr(const BinsSelectExpr& expr, const Expression& filter,
-                            const Expression* matchesExpr) :
+                            const Expression* matchesExpr,
+                            std::span<const IteratorSymbol* const> iterators) :
         BinsSelectExpr(BinsSelectExprKind::WithFilter), expr(expr), filter(filter),
-        matchesExpr(matchesExpr) {}
+        matchesExpr(matchesExpr), iterators(iterators) {}
 
     static BinsSelectExpr& fromSyntax(const syntax::BinSelectWithFilterExprSyntax& syntax,
                                       const ASTContext& context);

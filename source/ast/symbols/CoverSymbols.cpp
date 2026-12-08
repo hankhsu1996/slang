@@ -446,6 +446,12 @@ const Expression* CoverageBinSymbol::getWithExpr() const {
     return withExpr;
 }
 
+const IteratorSymbol* CoverageBinSymbol::getWithIterator() const {
+    if (!isResolved)
+        resolve();
+    return withIterator;
+}
+
 const BinsSelectExpr* CoverageBinSymbol::getCrossSelectExpr() const {
     if (!isResolved)
         resolve();
@@ -493,6 +499,9 @@ void CoverageBinSymbol::serializeTo(ASTSerializer& serializer) const {
 
     if (auto expr = getWithExpr())
         serializer.write("with", *expr);
+
+    if (auto it = getWithIterator())
+        serializer.write("withIterator", *it);
 
     if (auto expr = getCrossSelectExpr())
         serializer.write("crossSelect", *expr);
@@ -610,6 +619,7 @@ void CoverageBinSymbol::resolve() const {
         auto arrayType = comp.emplace<DynamicArrayType>(type);
         auto it = comp.emplace<IteratorSymbol>(*context.scope, "item"sv, coverpoint.location,
                                                *arrayType, ""sv);
+        withIterator = it;
 
         ASTContext iterCtx = context;
         it->nextTemp = std::exchange(iterCtx.firstTempVar, it);
@@ -1219,11 +1229,13 @@ BinsSelectExpr& BinSelectWithFilterExpr::fromSyntax(const BinSelectWithFilterExp
     ASTContext iterCtx = context;
 
     auto& cross = context.scope->asSymbol().getParentScope()->asSymbol().as<CoverCrossSymbol>();
+    SmallVector<const IteratorSymbol*> iterators;
     for (auto target : cross.targets) {
         auto arrayType = comp.emplace<DynamicArrayType>(target->getType());
         auto it = comp.emplace<IteratorSymbol>(*context.scope, target->name, target->location,
                                                *arrayType, ""sv);
         it->nextTemp = std::exchange(iterCtx.firstTempVar, it);
+        iterators.push_back(it);
     }
 
     auto& filter = Expression::bind(*syntax.filter, iterCtx);
@@ -1238,7 +1250,7 @@ BinsSelectExpr& BinSelectWithFilterExpr::fromSyntax(const BinSelectWithFilterExp
             context.requireIntegral(*matches);
     }
 
-    return *comp.emplace<BinSelectWithFilterExpr>(expr, filter, matches);
+    return *comp.emplace<BinSelectWithFilterExpr>(expr, filter, matches, iterators.copy(comp));
 }
 
 void BinSelectWithFilterExpr::serializeTo(ASTSerializer& serializer) const {
@@ -1246,6 +1258,11 @@ void BinSelectWithFilterExpr::serializeTo(ASTSerializer& serializer) const {
     serializer.write("filter", filter);
     if (matchesExpr)
         serializer.write("matchesExpr", *matchesExpr);
+
+    serializer.startArray("iterators");
+    for (auto it : iterators)
+        serializer.serialize(*it);
+    serializer.endArray();
 }
 
 } // namespace slang::ast

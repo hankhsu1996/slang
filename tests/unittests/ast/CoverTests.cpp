@@ -3,6 +3,15 @@
 
 #include "Test.h"
 
+#include "slang/ast/expressions/CallExpression.h"
+#include "slang/ast/expressions/ConversionExpression.h"
+#include "slang/ast/expressions/MiscExpressions.h"
+#include "slang/ast/expressions/OperatorExpressions.h"
+#include "slang/ast/symbols/CompilationUnitSymbols.h"
+#include "slang/ast/symbols/CoverSymbols.h"
+#include "slang/ast/symbols/InstanceSymbols.h"
+#include "slang/ast/symbols/VariableSymbols.h"
+
 TEST_CASE("Covergroup data type") {
     auto tree = SyntaxTree::fromText(R"(
 module m;
@@ -712,6 +721,84 @@ endmodule
     Compilation compilation;
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
+}
+
+TEST_CASE("Coverage with filters declare their iterators") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    localparam int N = 2;
+    logic [3:0] v, w;
+    int q[$];
+    covergroup cg;
+        c: coverpoint v {
+            bins none[] = {[0:3]} with (N == 2);
+            bins reads = {[0:3]} with (item > 1);
+            bins nested = {[0:3]} with (q.sum() with (item) > int'(item));
+        }
+        d: coverpoint w;
+        x: cross c, d {
+            bins one = binsof(c) with (c == 2);
+            bins zero = binsof(c) with (N == 2);
+        }
+    endgroup
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto symbolOf = [](const Expression& expr) {
+        auto e = &expr;
+        while (e->kind == ExpressionKind::Conversion)
+            e = &e->as<ConversionExpression>().operand();
+        return &e->as<NamedValueExpression>().symbol;
+    };
+
+    auto& body = compilation.getRoot().topInstances[0]->body;
+    auto& cg = body.find<CovergroupType>("cg").getBody();
+    auto& c = cg.find<CoverpointSymbol>("c");
+
+    auto none = c.find<CoverageBinSymbol>("none").getWithIterator();
+    REQUIRE(none);
+    CHECK(none->name == "item");
+    CHECK(none->getType().isMatching(c.getType()));
+
+    auto& reads = c.find<CoverageBinSymbol>("reads");
+    auto& readsFilter = reads.getWithExpr()->as<BinaryExpression>();
+    CHECK(symbolOf(readsFilter.left()) == reads.getWithIterator());
+
+    auto& nested = c.find<CoverageBinSymbol>("nested");
+    auto& nestedFilter = nested.getWithExpr()->as<BinaryExpression>();
+    CHECK(symbolOf(nestedFilter.right()) == nested.getWithIterator());
+    auto nestedCall = &nestedFilter.left();
+    while (nestedCall->kind == ExpressionKind::Conversion)
+        nestedCall = &nestedCall->as<ConversionExpression>().operand();
+    auto& callInfo = std::get<CallExpression::SystemCallInfo>(
+        nestedCall->as<CallExpression>().subroutine);
+    auto iterVar = callInfo.getIteratorInfo().second;
+    REQUIRE(iterVar);
+    CHECK(iterVar != nested.getWithIterator());
+
+    auto& x = cg.find<CoverCrossSymbol>("x");
+    auto& crossBody = *x.membersOfType<CoverCrossBodySymbol>().begin();
+    auto filterOf = [&](std::string_view name) -> const BinSelectWithFilterExpr& {
+        return crossBody.find<CoverageBinSymbol>(name)
+            .getCrossSelectExpr()
+            ->as<BinSelectWithFilterExpr>();
+    };
+
+    auto& one = filterOf("one");
+    REQUIRE(one.iterators.size() == 2);
+    CHECK(one.iterators[0]->name == "c");
+    CHECK(one.iterators[1]->name == "d");
+    CHECK(one.iterators[1]->getType().isMatching(x.targets[1]->getType()));
+    CHECK(symbolOf(one.filter.as<BinaryExpression>().left()) == one.iterators[0]);
+
+    auto& zero = filterOf("zero");
+    REQUIRE(zero.iterators.size() == 2);
+    CHECK(zero.iterators[0]->name == "c");
+    CHECK(zero.iterators[1]->name == "d");
 }
 
 TEST_CASE("Cover cross illegal matches expr") {

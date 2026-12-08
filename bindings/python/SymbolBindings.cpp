@@ -742,6 +742,7 @@ void registerSymbols(nb::module_& m) {
         .def_prop_ro("numberOfBinsExpr", &CoverageBinSymbol::getNumberOfBinsExpr)
         .def_prop_ro("setCoverageExpr", &CoverageBinSymbol::getSetCoverageExpr)
         .def_prop_ro("withExpr", &CoverageBinSymbol::getWithExpr)
+        .def_prop_ro("withIterator", &CoverageBinSymbol::getWithIterator)
         .def_prop_ro("crossSelectExpr", &CoverageBinSymbol::getCrossSelectExpr)
         .def_prop_ro("values", &CoverageBinSymbol::getValues);
 

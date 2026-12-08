@@ -521,5 +521,6 @@ void registerAST(nb::module_& m) {
     nb::class_<BinSelectWithFilterExpr, BinsSelectExpr>(m, "BinSelectWithFilterExpr")
         .def_prop_ro("expr", [](const BinSelectWithFilterExpr& self) { return &self.expr; })
         .def_prop_ro("filter", [](const BinSelectWithFilterExpr& self) { return &self.filter; })
-        .def_ro("matchesExpr", &BinSelectWithFilterExpr::matchesExpr);
+        .def_ro("matchesExpr", &BinSelectWithFilterExpr::matchesExpr)
+        .def_ro("iterators", &BinSelectWithFilterExpr::iterators);
 }
