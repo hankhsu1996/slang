@@ -1508,6 +1508,14 @@ Expression& CopyClassExpression::fromSyntax(Compilation& compilation,
         return badExpr(compilation, result);
     }
 
+    // [9.7] says that users cannot create objects of type process, and a copy
+    // would create one as much as calling new does.
+    auto& classType = source.type->getCanonicalType();
+    if (compilation.getStdPackage().find("process"sv) == &classType) {
+        context.addDiag(diag::NewVirtualClass, syntax.sourceRange()) << classType.name;
+        return badExpr(compilation, result);
+    }
+
     return *result;
 }
 

@@ -332,6 +332,12 @@ module m;
     C c1 = new;
     C c2 = new c1;
     C c3 = new 1;
+
+    initial begin
+        process p1, p2;
+        p1 = process::self();
+        p2 = new p1;
+    end
 endmodule
 )");
 
@@ -339,8 +345,9 @@ endmodule
     compilation.addSyntaxTree(tree);
 
     auto& diags = compilation.getAllDiagnostics();
-    REQUIRE(diags.size() == 1);
+    REQUIRE(diags.size() == 2);
     CHECK(diags[0].code == diag::CopyClassTarget);
+    CHECK(diags[1].code == diag::NewVirtualClass);
 }
 
 TEST_CASE("Generic class names") {
