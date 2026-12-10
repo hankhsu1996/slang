@@ -2515,7 +2515,7 @@ endmodule
 
     auto& diags = compilation.getAllDiagnostics();
     REQUIRE(diags.size() == 1);
-    CHECK(diags[0].code == diag::FormatMismatchedType);
+    CHECK(diags[0].code == diag::VoidCallValue);
 }
 
 TEST_CASE("$sformat eval corner cases") {
