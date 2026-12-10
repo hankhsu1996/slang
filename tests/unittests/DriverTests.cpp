@@ -495,7 +495,6 @@ TEST_CASE("Driver separate unit search directories") {
         std::vector<std::string> files = {fmt::format("{0}libtest/top.sv", testDir)};
         SeparateUnitOptions unitOptions;
         unitOptions.libraryName = "mylib";
-        unitOptions.warningOptions = {"error=width-trunc"};
         if (searches) {
             unitOptions.searchDirectories = {fmt::format("{0}libtest", testDir)};
             unitOptions.searchExtensions = {".sv"};
@@ -512,11 +511,6 @@ TEST_CASE("Driver separate unit search directories") {
         if (searches) {
             REQUIRE((*it)->getSourceLibrary() != nullptr);
             CHECK((*it)->getSourceLibrary()->name == "mylib");
-
-            // The file the search found is the unit's, so the unit's warning
-            // options cover it as they cover the file it lists.
-            CHECK(driver.diagEngine.getSeverity(diag::WidthTruncate, (*it)->location) ==
-                  DiagnosticSeverity::Error);
         }
     }
 }

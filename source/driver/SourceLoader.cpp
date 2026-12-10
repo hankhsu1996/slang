@@ -417,15 +417,6 @@ SourceLoader::SyntaxTreeList SourceLoader::loadAndParseSources(const Bag& option
             optionBag, inheritedMacros, pool);
     }
 
-    // Collect per-buffer warning options from all separate compilation units.
-    bufferWarningOptions.clear();
-    for (auto& [unit, buffers] : unitToBufferMap) {
-        if (!unit->warningOptions.empty()) {
-            for (const auto& buf : buffers)
-                bufferWarningOptions.emplace(buf.id, unit->warningOptions);
-        }
-    }
-
     // If separate units have their own search directories, do the same for each
     // of them, looking only at unknown names in the trees of the unit's library.
     for (auto& unit : unitEntries) {
@@ -448,20 +439,17 @@ SourceLoader::SyntaxTreeList SourceLoader::loadAndParseSources(const Bag& option
             sourceManager, createUnitOptionBag(unit, optionBag),
             unit.standalone ? std::span<const DefineDirectiveSyntax* const>() : inheritedMacros);
 
-        // A file the search finds is read as the unit's own, so the unit's warning
-        // options cover it too. A file it includes takes them through it.
-        if (!unit.warningOptions.empty()) {
-            for (auto it = libraryTrees.begin() + ptrdiff_t(numTrees); it != libraryTrees.end();
-                 ++it) {
-                for (auto id : (*it)->getSourceBufferIds()) {
-                    if (!sourceManager.getIncludedFrom(id))
-                        bufferWarningOptions.emplace(id, unit.warningOptions);
-                }
-            }
-        }
-
         syntaxTrees.insert(syntaxTrees.end(), libraryTrees.begin() + ptrdiff_t(numTrees),
                            libraryTrees.end());
+    }
+
+    // Collect per-buffer warning options from all separate compilation units.
+    bufferWarningOptions.clear();
+    for (auto& [unit, buffers] : unitToBufferMap) {
+        if (!unit->warningOptions.empty()) {
+            for (const auto& buf : buffers)
+                bufferWarningOptions.emplace(buf.id, unit->warningOptions);
+        }
     }
 
     return syntaxTrees;
