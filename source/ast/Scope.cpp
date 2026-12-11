@@ -484,11 +484,11 @@ void Scope::addMembers(const SyntaxNode& syntax) {
             addMember(CheckerSymbol::fromSyntax(*this, syntax.as<CheckerDeclarationSyntax>()));
             break;
         case SyntaxKind::CovergroupDeclaration: {
-            const Symbol* classProperty = nullptr;
-            addMember(CovergroupType::fromSyntax(*this, syntax.as<CovergroupDeclarationSyntax>(),
-                                                 classProperty));
-            if (classProperty)
-                addMember(*classProperty);
+            auto& covergroup = CovergroupType::fromSyntax(*this,
+                                                          syntax.as<CovergroupDeclarationSyntax>());
+            addMember(covergroup);
+            if (covergroup.classProperty)
+                addMember(*covergroup.classProperty);
             break;
         }
         case SyntaxKind::Coverpoint:

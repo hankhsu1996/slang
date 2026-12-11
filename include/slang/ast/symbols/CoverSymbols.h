@@ -17,6 +17,7 @@
 
 namespace slang::ast {
 
+class ClassPropertySymbol;
 class FormalArgumentSymbol;
 class IteratorSymbol;
 
@@ -66,6 +67,10 @@ class SLANG_EXPORT CovergroupType final : public Type, public Scope {
 public:
     using ArgList = std::span<const FormalArgumentSymbol* const>;
 
+    /// For the anonymous covergroup a class embeds, the class property its
+    /// declaration declares [19.4]; nullptr for any other covergroup.
+    const ClassPropertySymbol* classProperty = nullptr;
+
     CovergroupType(Compilation& compilation, std::string_view name, SourceLocation loc,
                    const CovergroupBodySymbol& body);
 
@@ -90,8 +95,7 @@ public:
     void serializeTo(ASTSerializer& serializer) const;
 
     static const CovergroupType& fromSyntax(const Scope& scope,
-                                            const syntax::CovergroupDeclarationSyntax& syntax,
-                                            const Symbol*& classProperty);
+                                            const syntax::CovergroupDeclarationSyntax& syntax);
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::CovergroupType; }
 

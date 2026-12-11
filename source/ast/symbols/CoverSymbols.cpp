@@ -227,8 +227,7 @@ CovergroupType::CovergroupType(Compilation& compilation, std::string_view name, 
 }
 
 const CovergroupType& CovergroupType::fromSyntax(const Scope& scope,
-                                                 const CovergroupDeclarationSyntax& syntax,
-                                                 const Symbol*& classProperty) {
+                                                 const CovergroupDeclarationSyntax& syntax) {
     // If we're inside a class, this covergroup is actually anonymous and the name
     // is used to implicitly declare a property of the covergroup type.
     bool inClass = scope.asSymbol().kind == SymbolKind::ClassType;
@@ -298,7 +297,7 @@ const CovergroupType& CovergroupType::fromSyntax(const Scope& scope,
                                                      Visibility::Public);
         var->setType(*result);
         var->flags |= VariableFlags::Const;
-        classProperty = var;
+        result->classProperty = var;
 
         if (syntax.extends)
             result->setNeedElaboration();

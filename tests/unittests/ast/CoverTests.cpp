@@ -7,6 +7,7 @@
 #include "slang/ast/expressions/ConversionExpression.h"
 #include "slang/ast/expressions/MiscExpressions.h"
 #include "slang/ast/expressions/OperatorExpressions.h"
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/CoverSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
@@ -42,6 +43,9 @@ endmodule
     Compilation compilation;
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
+
+    auto& body = compilation.getRoot().lookupName<InstanceSymbol>("m").body;
+    CHECK(body.find<CovergroupType>("cg").classProperty == nullptr);
 }
 
 TEST_CASE("Covergroup with arguments") {
@@ -533,6 +537,12 @@ endclass
     Compilation compilation;
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
+
+    auto& xyz = compilation.getRoot().compilationUnits[0]->find<ClassType>("xyz");
+    auto& cov1 = xyz.find<ClassPropertySymbol>("cov1");
+    auto& type = cov1.getType().as<CovergroupType>();
+    CHECK(type.name.empty());
+    CHECK(type.classProperty == &cov1);
 }
 
 TEST_CASE("Covergroup coverage expr references later class member") {
@@ -946,6 +956,10 @@ endclass
     Compilation compilation(options);
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
+
+    auto& derived = compilation.getRoot().compilationUnits[0]->find<ClassType>("derived");
+    auto& g1 = derived.find<ClassPropertySymbol>("g1");
+    CHECK(g1.getType().as<CovergroupType>().classProperty == &g1);
 }
 
 TEST_CASE("Covergroup missing base") {
