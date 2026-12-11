@@ -875,7 +875,7 @@ void SubroutineSymbol::connectExternInterfacePrototype() const {
         diag.addNote(diag::NotePreviousDefinition, proto->getFirstExternImpl()->impl->location);
     }
 
-    proto->addExternImpl(*this);
+    proto->addExternImpl(*this, *symbol);
     proto->checkMethodMatch(*scope, *this);
     prototype = proto;
 
@@ -890,10 +890,21 @@ void SubroutineSymbol::connectExternInterfacePrototype() const {
             if (it->second && it->second->kind == SymbolKind::MethodPrototype) {
                 auto& modportProto = it->second->as<MethodPrototypeSymbol>();
                 if (modportProto.flags.has(MethodFlags::ModportExport))
-                    modportProto.addExternImpl(*this);
+                    modportProto.addExternImpl(*this, *symbol);
             }
         }
     }
+}
+
+const Symbol* SubroutineSymbol::getInterfaceQualifier() const {
+    if (!prototype)
+        return nullptr;
+
+    for (auto impl = prototype->getFirstExternImpl(); impl; impl = impl->getNextImpl()) {
+        if (impl->impl == this)
+            return impl->qualifier;
+    }
+    return nullptr;
 }
 
 static std::string flagsToStr(bitmask<MethodFlags> flags) {
@@ -948,6 +959,9 @@ void SubroutineSymbol::serializeTo(ASTSerializer& serializer) const {
 
     if (!dpiCIdentifier.empty())
         serializer.write("dpiCIdentifier", dpiCIdentifier);
+
+    if (auto qualifier = getInterfaceQualifier())
+        serializer.writeLink("interfaceQualifier", *qualifier);
 }
 
 void SubroutineSymbol::addThisVar(const Type& type) {
@@ -1288,8 +1302,9 @@ bool MethodPrototypeSymbol::checkMethodMatch(const Scope& scope,
     return true;
 }
 
-void MethodPrototypeSymbol::addExternImpl(const SubroutineSymbol& impl) const {
-    auto node = getCompilation().emplace<ExternImpl>(impl);
+void MethodPrototypeSymbol::addExternImpl(const SubroutineSymbol& impl,
+                                          const Symbol& qualifier) const {
+    auto node = getCompilation().emplace<ExternImpl>(impl, qualifier);
     node->next = std::exchange(firstExternImpl, node);
 }
 

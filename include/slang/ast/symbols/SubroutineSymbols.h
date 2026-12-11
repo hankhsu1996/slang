@@ -151,6 +151,12 @@ public:
     const MethodPrototypeSymbol* getPrototype() const { return prototype; }
     void connectExternInterfacePrototype() const;
 
+    /// @returns the interface port or interface instance that qualifies the name
+    /// of a subroutine defined for an interface's extern method (the `p` in
+    /// `function int p.m()`), as resolved when the definition is connected to its
+    /// prototype. Null for any other subroutine.
+    const Symbol* getInterfaceQualifier() const;
+
     bool isVirtual() const {
         return flags.has(MethodFlags::Virtual | MethodFlags::Extends) || overrides != nullptr;
     }
@@ -238,7 +244,12 @@ public:
     public:
         not_null<const SubroutineSymbol*> impl;
 
-        explicit ExternImpl(const SubroutineSymbol& impl) : impl(&impl) {}
+        /// The interface port or interface instance that qualifies the
+        /// definition's name, through which it implements this prototype.
+        not_null<const Symbol*> qualifier;
+
+        ExternImpl(const SubroutineSymbol& impl, const Symbol& qualifier) :
+            impl(&impl), qualifier(&qualifier) {}
 
         const ExternImpl* getNextImpl() const { return next; }
 
@@ -248,7 +259,7 @@ public:
     };
 
     const ExternImpl* getFirstExternImpl() const { return firstExternImpl; }
-    void addExternImpl(const SubroutineSymbol& impl) const;
+    void addExternImpl(const SubroutineSymbol& impl, const Symbol& qualifier) const;
 
     void serializeTo(ASTSerializer& serializer) const;
 

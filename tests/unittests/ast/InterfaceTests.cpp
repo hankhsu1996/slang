@@ -348,6 +348,61 @@ endmodule
     CHECK(diags[0].code == diag::UndeclaredIdentifier);
 }
 
+TEST_CASE("Extern interface method definition keeps its interface qualifier") {
+    auto tree = SyntaxTree::fromText(R"(
+interface I;
+    extern function int f();
+    extern forkjoin task t();
+endinterface
+
+module n(I p);
+    function int f(); return 1; endfunction
+    function int p.f(); return 2; endfunction
+endmodule
+
+module m(I q);
+    task q.t; endtask
+endmodule
+
+module top;
+    I i1();
+    n n1(i1);
+    m m1(i1);
+    m m2(i1);
+    task i1.t; endtask
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& top = compilation.getRoot().lookupName<InstanceSymbol>("top").body;
+    auto& n1 = top.find<InstanceSymbol>("n1").body;
+    auto& port = n1.find<InterfacePortSymbol>("p");
+    auto& instance = top.find<InstanceSymbol>("i1");
+
+    const SubroutineSymbol* local = nullptr;
+    const SubroutineSymbol* viaPort = nullptr;
+    for (auto& sub : n1.membersOfType<SubroutineSymbol>())
+        (sub.getInterfaceQualifier() ? viaPort : local) = &sub;
+    REQUIRE(local);
+    REQUIRE(viaPort);
+    CHECK(viaPort->getInterfaceQualifier() == &port);
+
+    auto subs = top.membersOfType<SubroutineSymbol>();
+    REQUIRE(subs.begin() != subs.end());
+    CHECK(subs.begin()->getInterfaceQualifier() == &instance);
+
+    // Each definition of a forkjoin task answers the interface it was itself
+    // written through, though all of them implement one prototype.
+    for (auto name : {"m1", "m2"}) {
+        auto& body = top.find<InstanceSymbol>(name).body;
+        auto& t = *body.membersOfType<SubroutineSymbol>().begin();
+        CHECK(t.getInterfaceQualifier() == &body.find<InterfacePortSymbol>("q"));
+    }
+}
+
 TEST_CASE("modport direction checking") {
     auto tree = SyntaxTree::fromText(R"(
 interface I;

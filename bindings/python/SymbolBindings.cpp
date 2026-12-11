@@ -390,6 +390,7 @@ void registerSymbols(nb::module_& m) {
         .def_prop_ro("returnType", &SubroutineSymbol::getReturnType)
         .def_prop_ro("override", &SubroutineSymbol::getOverride)
         .def_prop_ro("prototype", &SubroutineSymbol::getPrototype)
+        .def_prop_ro("interfaceQualifier", &SubroutineSymbol::getInterfaceQualifier)
         .def_prop_ro("isVirtual", &SubroutineSymbol::isVirtual)
         .def_prop_ro("dpiCIdentifier", &SubroutineSymbol::getDPICIdentifier)
         .def_prop_ro("isDPIExport", &SubroutineSymbol::isDPIExport);
@@ -408,6 +409,7 @@ void registerSymbols(nb::module_& m) {
 
     nb::class_<MethodPrototypeSymbol::ExternImpl>(methodProto, "ExternImpl")
         .def_ro("impl", &MethodPrototypeSymbol::ExternImpl::impl)
+        .def_ro("qualifier", &MethodPrototypeSymbol::ExternImpl::qualifier)
         .def_prop_ro("nextImpl", &MethodPrototypeSymbol::ExternImpl::getNextImpl);
 
     nb::class_<PortSymbol, Symbol>(m, "PortSymbol")
