@@ -68,6 +68,7 @@ void registerTypes(nb::module_& m) {
         .def_prop_ro("isObjectHandleType", &Type::isObjectHandleType)
         .def_prop_ro("isAlias", &Type::isAlias)
         .def_prop_ro("isError", &Type::isError)
+        .def_prop_ro("declaringSymbol", &Type::getDeclaringSymbol)
         .def("isMatching", &Type::isMatching, "rhs"_a)
         .def("isEquivalent", &Type::isEquivalent, "rhs"_a)
         .def("isAssignmentCompatible", &Type::isAssignmentCompatible, "rhs"_a)

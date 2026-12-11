@@ -424,6 +424,89 @@ bool Type::isTaggedUnion() const {
     }
 }
 
+const Symbol* Type::getDeclaringSymbol() const {
+    switch (kind) {
+        case SymbolKind::EnumType:
+        case SymbolKind::PackedStructType:
+        case SymbolKind::UnpackedStructType:
+        case SymbolKind::PackedUnionType:
+        case SymbolKind::UnpackedUnionType:
+            break;
+        default:
+            return nullptr;
+    }
+
+    // Each object of a declaration elaborates the type from the one piece of
+    // syntax the declaration writes, in the scope that declares the objects.
+    auto syntax = getSyntax();
+    auto scope = getParentScope();
+    if (!syntax || !syntax->parent || !scope)
+        return nullptr;
+
+    // A port's type sits in its header, and a type parameter's default
+    // in the clause after its name.
+    auto decl = syntax->parent;
+    if (PortHeaderSyntax::isKind(decl->kind) || decl->kind == SyntaxKind::EqualsTypeClause)
+        decl = decl->parent;
+    if (!decl)
+        return nullptr;
+
+    auto first = [](auto& declarators) {
+        return declarators.empty() ? Token() : declarators[0]->name;
+    };
+
+    Token name;
+    switch (decl->kind) {
+        case SyntaxKind::TypedefDeclaration:
+            name = decl->as<TypedefDeclarationSyntax>().name;
+            break;
+        case SyntaxKind::NetTypeDeclaration:
+            name = decl->as<NetTypeDeclarationSyntax>().name;
+            break;
+        case SyntaxKind::TypeAssignment:
+            name = decl->as<TypeAssignmentSyntax>().name;
+            break;
+        case SyntaxKind::DataDeclaration:
+            name = first(decl->as<DataDeclarationSyntax>().declarators);
+            break;
+        case SyntaxKind::NetDeclaration:
+            name = first(decl->as<NetDeclarationSyntax>().declarators);
+            break;
+        case SyntaxKind::ParameterDeclaration:
+            name = first(decl->as<ParameterDeclarationSyntax>().declarators);
+            break;
+        case SyntaxKind::PortDeclaration:
+            name = first(decl->as<PortDeclarationSyntax>().declarators);
+            break;
+        case SyntaxKind::StructUnionMember:
+            name = first(decl->as<StructUnionMemberSyntax>().declarators);
+            break;
+        case SyntaxKind::ImplicitAnsiPort:
+            name = decl->as<ImplicitAnsiPortSyntax>().declarator->name;
+            break;
+        case SyntaxKind::FunctionPort:
+            name = decl->as<FunctionPortSyntax>().declarator->name;
+            break;
+        case SyntaxKind::AssertionItemPort:
+            name = decl->as<AssertionItemPortSyntax>().name;
+            break;
+        case SyntaxKind::ForVariableDeclaration:
+            name = decl->as<ForVariableDeclarationSyntax>().declarator->name;
+            break;
+        default:
+            return nullptr;
+    }
+
+    // The declaration's first symbol is the member of the scope that its first
+    // name token declares. Where that name is declared twice, the scope holds the
+    // other declaration, so the symbol found must be the one this token declared.
+    auto symbol = scope->find(name.valueText());
+    if (!symbol || symbol->location != name.location())
+        return nullptr;
+
+    return symbol;
+}
+
 bool Type::isMatching(const Type& rhs) const {
     // See [6.22.1] for Matching Types.
     const Type* l = &getCanonicalType();

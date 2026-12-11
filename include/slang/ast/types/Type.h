@@ -242,6 +242,17 @@ public:
     /// Indicates whether this is the error type.
     bool isError() const { return getCanonicalType().kind == SymbolKind::ErrorType; }
 
+    /// For an enum, struct or union type written in place in a declaration, gets the
+    /// symbol that declaration declares first: the typedef, nettype or type parameter
+    /// it names, or else its first variable, net, parameter, port, member or loop
+    /// variable. Every object one declaration declares has a type that matches this
+    /// one [6.22.1], and each of those types answers the same symbol.
+    /// Returns nullptr for any other type, for one written where no symbol is
+    /// declared, such as a function's return type, and for one whose declared symbol
+    /// no scope holds, such as a sequence's local variable.
+    /// Note that unlike other methods, this one does not unwrap to the canonical type.
+    const Symbol* getDeclaringSymbol() const;
+
     /// Determines whether the given type "matches" this one. For most intents
     /// and purposes, matching types are completely identical.
     bool isMatching(const Type& rhs) const;

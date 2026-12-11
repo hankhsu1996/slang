@@ -3,8 +3,12 @@
 
 #include "Test.h"
 
+#include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Expression.h"
 #include "slang/ast/ScriptSession.h"
+#include "slang/ast/expressions/MiscExpressions.h"
+#include "slang/ast/symbols/CheckerSymbols.h"
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
 #include "slang/ast/symbols/MemberSymbols.h"
@@ -1906,6 +1910,155 @@ endmodule
 
     auto& name = compilation.getRoot().lookupName<ParameterSymbol>("m.name");
     CHECK(name.getValue().str() == "struct packed{enum{A=2'd0,B=2'd1}m.e$1 i;logic j;}m.packed_t");
+}
+
+TEST_CASE("A type written in place names the first symbol its declaration declares") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter struct packed { logic [1:0] f; } P0 = 0, P1 = 1,
+           parameter type T = struct packed { logic u; })
+          (input struct packed { logic q; } a0, a1);
+    struct { int x; } v0, v1[2];
+    wire struct packed { logic w; } n0, n1;
+    parameter struct packed { int y; } B0 = 0, B1 = 1;
+    enum { C, D } e0, e1;
+    typedef struct { int t; } s_t;
+    struct { struct { int y; } f0, f1; } outer;
+    struct packed { struct packed { logic z; } g0, g1; } pouter;
+    int i;
+
+    function automatic void f(struct packed { logic z; } arg0, arg1);
+    endfunction
+
+    function automatic void h;
+        input struct packed { logic z; } h0, h1;
+    endfunction
+
+    function automatic struct packed { logic r; } g;
+        return 0;
+    endfunction
+
+    sequence s(struct packed { logic t; } sp0, sp1);
+        1;
+    endsequence
+
+    logic clk;
+    sequence loc;
+        struct packed { logic l; } i, l1;
+        (1, i = 0, l1 = i);
+    endsequence
+    always @(posedge clk) assert property (loc);
+endmodule
+
+module n(np0, np1);
+    input struct packed { logic k; } np0, np1;
+endmodule
+
+checker ck(struct packed { logic c; } c0, c1);
+endchecker
+
+class K;
+    struct { int c; } k0, k1;
+endclass
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto value = [&](std::string_view path) -> auto& { return root.lookupName<ValueSymbol>(path); };
+
+    // Every later object of the declaration has a type matching its first one's,
+    // and both types name that first one as the symbol their declaration declares.
+    auto oneType = [&](const Symbol& first, const Type& firstType, const Type& laterType) {
+        CHECK(laterType.isMatching(firstType));
+        CHECK(firstType.getDeclaringSymbol() == &first);
+        CHECK(laterType.getDeclaringSymbol() == &first);
+    };
+    auto pair = [&](std::string_view first, std::string_view later) {
+        auto& sym = value(first);
+        oneType(sym, sym.getType(), value(later).getType());
+    };
+    pair("m.a0", "m.a1");
+    pair("m.n0", "m.n1");
+    pair("m.P0", "m.P1");
+    pair("m.B0", "m.B1");
+    pair("m.e0", "m.e1");
+    pair("n.np0", "n.np1");
+    oneType(value("m.v0"), value("m.v0").getType(), *value("m.v1").getType().getArrayElementType());
+
+    auto& outer = value("m.outer").getType().getCanonicalType().as<UnpackedStructType>();
+    auto& f0 = outer.find<FieldSymbol>("f0");
+    oneType(f0, f0.getType(), outer.find<FieldSymbol>("f1").getType());
+
+    auto& pouter = value("m.pouter").getType().getCanonicalType().as<PackedStructType>();
+    auto& g0 = pouter.find<FieldSymbol>("g0");
+    oneType(g0, g0.getType(), pouter.find<FieldSymbol>("g1").getType());
+
+    for (auto name : {"m.f"sv, "m.h"sv}) {
+        auto args = root.lookupName<SubroutineSymbol>(name).getArguments();
+        REQUIRE(args.size() == 2);
+        oneType(*args[0], args[0]->getType(), args[1]->getType());
+    }
+
+    auto& s = root.lookupName<SequenceSymbol>("m.s");
+    REQUIRE(s.ports.size() == 2);
+    oneType(*s.ports[0], s.ports[0]->declaredType.getType(), s.ports[1]->declaredType.getType());
+
+    auto& ck = root.compilationUnits[0]->find<CheckerSymbol>("ck");
+    REQUIRE(ck.ports.size() == 2);
+    oneType(*ck.ports[0], ck.ports[0]->declaredType.getType(), ck.ports[1]->declaredType.getType());
+
+    auto& k = root.compilationUnits[0]->find<ClassType>("K");
+    auto& k0 = k.find<ClassPropertySymbol>("k0");
+    oneType(k0, k0.getType(), k.find<ClassPropertySymbol>("k1").getType());
+
+    const AssertionInstanceExpression* loc = nullptr;
+    root.visit(makeVisitor([&](auto&, const AssertionInstanceExpression& expr) {
+        if (expr.symbol.name == "loc")
+            loc = &expr;
+    }));
+    REQUIRE(loc);
+    REQUIRE(loc->localVars.size() == 2);
+
+    // Each instance of a sequence declares its local variables anew, in no scope,
+    // so the module's own variable of the same name is not what declared them.
+    auto& localType = loc->localVars[0]->getType();
+    CHECK(loc->localVars[1]->getType().isMatching(localType));
+    CHECK(localType.getDeclaringSymbol() == nullptr);
+
+    // A typedef and a type parameter each declare the type they write.
+    auto& body = root.lookupName<InstanceSymbol>("m").body;
+    auto& alias = body.find<TypeAliasType>("s_t");
+    CHECK(alias.targetType.getType().getDeclaringSymbol() == &alias);
+    auto& typeParam = body.find<TypeParameterSymbol>("T");
+    CHECK(typeParam.targetType.getType().getDeclaringSymbol() == &typeParam);
+
+    // A subroutine's return type is written where no symbol is declared, and a
+    // type that is not written in place has no declaring symbol.
+    CHECK(root.lookupName<SubroutineSymbol>("m.g").getReturnType().getDeclaringSymbol() == nullptr);
+    CHECK(value("m.i").getType().getDeclaringSymbol() == nullptr);
+    CHECK(alias.getDeclaringSymbol() == nullptr);
+}
+
+TEST_CASE("A type written in place whose first name is declared twice names no symbol") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int x;
+    struct { int a; } x, y;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 1);
+    CHECK(diags[0].code == diag::RedefinitionDifferentType);
+
+    // The scope holds the int named x, which the struct's declaration did not declare.
+    auto& y = compilation.getRoot().lookupName<VariableSymbol>("m.y");
+    CHECK(y.getType().getDeclaringSymbol() == nullptr);
 }
 
 TEST_CASE("Struct enum member in diagnostic type") {
