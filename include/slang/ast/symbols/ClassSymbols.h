@@ -232,6 +232,10 @@ struct ClassSpecializationHasher {
 
 } // namespace detail
 
+/// An ordered parameter assignment whose value is already resolved: a type for
+/// a type parameter, or a constant value for a value parameter.
+using ParameterAssignment = std::variant<const Type*, ConstantValue>;
+
 /// Represents a generic class definition, which is a parameterized class that has not
 /// yet had its parameter values specified. This is a not a type -- the generic class
 /// must first be specialized in order to be a type usable in expressions and declarations.
@@ -256,6 +260,16 @@ public:
     /// assignments. The result is cached and reused if requested more than once.
     const Type& getSpecialization(const ASTContext& context,
                                   const syntax::ParameterValueAssignmentSyntax& syntax) const;
+
+    /// Gets the specialization for the class given ordered parameter value
+    /// assignments that are already resolved. They are taken in order by the
+    /// parameters that are not local, as written ones are; those given none take
+    /// their defaults. A value is converted to the type its parameter's
+    /// declaration gives it, as an already evaluated override value is. The result
+    /// is shared with every specialization, written or not, whose parameters end
+    /// with the same values.
+    const Type& getSpecialization(const ASTContext& context, SourceLocation instanceLoc,
+                                  std::span<const ParameterAssignment> assignments) const;
 
     /// Forces a specialization with all parameters set to invalid values. This allows
     /// determining members that aren't dependent on parameters.
@@ -296,7 +310,8 @@ public:
 private:
     const Type* getSpecializationImpl(const ASTContext& context, SourceLocation instanceLoc,
                                       bool forceInvalidParams,
-                                      const syntax::ParameterValueAssignmentSyntax* syntax) const;
+                                      const syntax::ParameterValueAssignmentSyntax* syntax,
+                                      std::span<const ParameterAssignment> assignments = {}) const;
 
     SmallVector<DefinitionSymbol::ParameterDecl, 8> paramDecls;
 

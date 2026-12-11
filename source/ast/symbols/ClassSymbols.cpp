@@ -1018,6 +1018,18 @@ const Type& GenericClassDefSymbol::getSpecialization(
     return *result;
 }
 
+const Type& GenericClassDefSymbol::getSpecialization(
+    const ASTContext& context, SourceLocation instanceLoc,
+    std::span<const ParameterAssignment> assignments) const {
+
+    auto result = getSpecializationImpl(context, instanceLoc, /* forceInvalidParams */ false,
+                                        nullptr, assignments);
+    if (!result)
+        return context.getCompilation().getErrorType();
+
+    return *result;
+}
+
 const Type& GenericClassDefSymbol::getInvalidSpecialization() const {
     auto scope = getParentScope();
     SLANG_ASSERT(scope);
@@ -1032,7 +1044,8 @@ const Type& GenericClassDefSymbol::getInvalidSpecialization() const {
 
 const Type* GenericClassDefSymbol::getSpecializationImpl(
     const ASTContext& context, SourceLocation instanceLoc, bool forceInvalidParams,
-    const ParameterValueAssignmentSyntax* syntax) const {
+    const ParameterValueAssignmentSyntax* syntax,
+    std::span<const ParameterAssignment> assignments) const {
 
     auto& comp = context.getCompilation();
     auto scope = getParentScope();
@@ -1080,10 +1093,11 @@ const Type* GenericClassDefSymbol::getSpecializationImpl(
     classType->isUninstantiated = forceInvalidParams || context.scope->isUninstantiated();
     classType->setParent(*scope, getIndex());
 
-    // If this is for the default specialization, `syntax` will be null.
-    // We want to suppress errors about params not having values and just
-    // return null so that the caller can figure out if this is actually a problem.
-    const bool isForDefault = syntax == nullptr;
+    // If this is for the default specialization, `syntax` will be null and there
+    // are no resolved assignments. We want to suppress errors about params not having
+    // values and just return null so that the caller can figure out if this is actually
+    // a problem.
+    const bool isForDefault = syntax == nullptr && assignments.empty();
 
     ParameterBuilder paramBuilder(*context.scope, name, paramDecls);
     paramBuilder.setForceInvalidValues(forceInvalidParams);
@@ -1091,6 +1105,7 @@ const Type* GenericClassDefSymbol::getSpecializationImpl(
     paramBuilder.setInstanceContext(context);
     if (syntax)
         paramBuilder.setAssignments(*syntax, /* isFromConfig */ false);
+    paramBuilder.setAssignments(assignments);
 
     SourceRange instRange = {instanceLoc, instanceLoc + 1};
 

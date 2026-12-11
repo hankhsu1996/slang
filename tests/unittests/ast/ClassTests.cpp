@@ -4524,6 +4524,61 @@ endmodule
     CHECK(diags[0].code == diag::BadAssignment);
 }
 
+TEST_CASE("Generic class specialized on resolved parameter assignments") {
+    auto tree = SyntaxTree::fromText(R"(
+class C #(type T, type U = int, localparam int L = 7, parameter int M = 3);
+    T item;
+endclass
+
+module m;
+    C #(logic [3:0]) c;
+    C #(logic [3:0], int, 5) c5;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto& def = root.compilationUnits[0]->find("C")->as<GenericClassDefSymbol>();
+    ASTContext context(root, LookupLocation::max);
+    auto written = [&](std::string_view path) -> auto& {
+        return root.lookupName<VariableSymbol>(path).getType().getCanonicalType();
+    };
+    auto& t = written("m.c").as<ClassType>().find<TypeParameterSymbol>("T").targetType.getType();
+
+    // The assignments go where written ordered ones would, and the parameters
+    // given none take their defaults, so the result is the specialization
+    // written with the same values.
+    ParameterAssignment typeOnly[] = {&t};
+    auto& c = def.getSpecialization(context, def.location, typeOnly);
+    CHECK(&c == &written("m.c"));
+    auto& cls = c.as<ClassType>();
+    CHECK(cls.find<TypeParameterSymbol>("T").isOverridden());
+    CHECK(cls.find<TypeParameterSymbol>("U").targetType.getType().isMatching(
+        compilation.getIntType()));
+    CHECK(cls.find<ParameterSymbol>("M").getValue().integer() == 3);
+
+    // A value is converted to its parameter's type, and a local parameter
+    // takes no assignment.
+    ParameterAssignment withValue[] = {&t, &compilation.getIntType(),
+                                       ConstantValue(SVInt(8, 5, false))};
+    auto& c5 = def.getSpecialization(context, def.location, withValue);
+    CHECK(&c5 == &written("m.c5"));
+    auto& m = c5.as<ClassType>().find<ParameterSymbol>("M").getValue().integer();
+    CHECK(m == 5);
+    CHECK(m.getBitWidth() == 32);
+    CHECK(c5.as<ClassType>().find<ParameterSymbol>("L").getValue().integer() == 7);
+
+    // Values no written specialization has make a specialization of their own.
+    ParameterAssignment byteOnly[] = {&compilation.getByteType()};
+    auto& b = def.getSpecialization(context, def.location, byteOnly);
+    CHECK(&b != &c);
+    CHECK(b.as<ClassType>().find<ClassPropertySymbol>("item").getType().isMatching(
+        compilation.getByteType()));
+}
+
 TEST_CASE("Generic class uninstantiated body -- no diagnostic for same-class assignments") {
     auto tree = SyntaxTree::fromText(R"(
 class Base; endclass

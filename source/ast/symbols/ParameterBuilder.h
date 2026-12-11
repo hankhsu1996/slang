@@ -7,6 +7,7 @@
 //------------------------------------------------------------------------------
 #pragma once
 
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/util/SmallMap.h"
 
@@ -30,6 +31,10 @@ public:
     bool hasErrors() const { return anyErrors; }
 
     void setAssignments(const syntax::ParameterValueAssignmentSyntax& syntax, bool isFromConfig);
+
+    /// Gives the parameters that are not local the resolved values in
+    /// @a assignments, in order, as written ordered assignments do.
+    void setAssignments(std::span<const ParameterAssignment> assignments);
 
     void addAssignment(std::string_view name, const syntax::ExpressionSyntax& syntax) {
         assignments.emplace(name, std::make_pair(&syntax, false));
@@ -59,6 +64,7 @@ private:
     std::string_view definitionName;
     std::span<const Decl> parameterDecls;
     SmallMap<std::string_view, std::pair<const syntax::ExpressionSyntax*, bool>, 8> assignments;
+    SmallMap<std::string_view, const ParameterAssignment*, 8> resolvedAssignments;
     const ASTContext* instanceContext = nullptr;
     const HierarchyOverrideNode* overrideNode = nullptr;
     const Scope* configScope = nullptr;

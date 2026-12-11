@@ -125,6 +125,21 @@ void ParameterBuilder::setAssignments(const ParameterValueAssignmentSyntax& synt
     }
 }
 
+void ParameterBuilder::setAssignments(std::span<const ParameterAssignment> newAssignments) {
+    auto it = newAssignments.begin();
+    for (auto& param : parameterDecls) {
+        if (it == newAssignments.end())
+            break;
+
+        if (param.isLocalParam)
+            continue;
+
+        resolvedAssignments[param.name] = &*it++;
+    }
+
+    SLANG_ASSERT(it == newAssignments.end());
+}
+
 const ParameterSymbolBase& ParameterBuilder::createParam(
     const DefinitionSymbol::ParameterDecl& decl, Scope& newScope, SourceLocation instanceLoc) {
 
@@ -157,6 +172,10 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
     if (auto it = assignments.find(decl.name); it != assignments.end())
         std::tie(newInitializer, isFromConfig) = it->second;
 
+    const ParameterAssignment* resolved = nullptr;
+    if (auto it = resolvedAssignments.find(decl.name); it != resolvedAssignments.end())
+        resolved = it->second;
+
     if (decl.isTypeParam) {
         auto typeRestriction = ForwardTypeRestriction::None;
         if (decl.hasSyntax && decl.typeSyntax && decl.typeSyntax->typeRestriction)
@@ -177,7 +196,11 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
         }
 
         auto& tt = param->targetType;
-        if (newInitializer) {
+        if (resolved) {
+            tt.addFlags(DeclaredTypeFlags::TypeOverridden);
+            tt.setType(*std::get<const Type*>(*resolved));
+        }
+        else if (newInitializer) {
             // If this is a NameSyntax, the parser didn't know we were assigning to
             // a type parameter, so fix it up into a NamedTypeSyntax to get a type from it.
             tt.addFlags(DeclaredTypeFlags::TypeOverridden);
@@ -227,7 +250,7 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
                     tt.forceResolveAt(*instanceContext);
                 }
             }
-            else if (param->isPortParam() && !tt.getTypeSyntax() &&
+            else if (!resolved && param->isPortParam() && !tt.getTypeSyntax() &&
                      (decl.hasSyntax || !decl.givenType)) {
                 reportError(*param);
             }
@@ -307,6 +330,12 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
                 else if (instanceContext) {
                     declType.resolveAt(*instanceContext);
                 }
+            }
+            else if (resolved) {
+                // The value is taken as given, as an already evaluated
+                // override value is above, and converted to the parameter's type.
+                param->setValue(comp, std::get<ConstantValue>(*resolved),
+                                /* needsCoercion */ true);
             }
             else if (param->isPortParam() && !declType.getInitializerSyntax()) {
                 reportError(*param);
