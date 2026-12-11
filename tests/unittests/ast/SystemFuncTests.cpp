@@ -922,6 +922,37 @@ endmodule
     CHECK(diags.size() == 18);
 }
 
+TEST_CASE("scan outputs are variables a conversion can store into") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    typedef struct { int a; } pair_t;
+    typedef enum bit [7:0] { A, B } e_t;
+    string str;
+    integer i;
+    real r;
+    byte bytes[4];
+    int mem[4];
+    pair_t p;
+    e_t es[4];
+    initial begin
+        i = $sscanf(str, "%d %f %s %s", i, r, str, bytes);
+        i = $fscanf(i, "%d", p);
+        i = $sscanf(str, "%s", mem);
+        i = $sscanf(str, "%s", es);
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 3);
+    CHECK(diags[0].code == diag::BadSystemSubroutineArg);
+    CHECK(diags[1].code == diag::BadSystemSubroutineArg);
+    CHECK(diags[2].code == diag::BadSystemSubroutineArg);
+}
+
 TEST_CASE("warning for skipped system tasks in constant functions") {
     auto tree = SyntaxTree::fromText(R"(
 module m;

@@ -136,6 +136,14 @@ public:
             return comp.getErrorType();
         }
 
+        // The rest are outputs, each a variable that some conversion can store
+        // into: an integral, a real, a string or a byte array [21.3.4.3].
+        for (size_t i = 2; i < args.size(); i++) {
+            const Type& type = *args[i]->type;
+            if (!type.canBeStringLike() && !type.isFloating())
+                return badArg(context, *args[i]);
+        }
+
         // TODO: add some compile-time checking of the format string here
         return comp.getIntegerType();
     }
