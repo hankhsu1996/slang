@@ -145,6 +145,7 @@ const AssertionExpr& AssertionExpr::bind(const SequenceExprSyntax& syntax,
     }
 
     result->syntax = &syntax;
+    result->sourceRange = syntax.sourceRange();
     return *result;
 }
 
@@ -250,6 +251,7 @@ const AssertionExpr& AssertionExpr::bind(const PropertyExprSyntax& syntax,
     }
 
     result->syntax = &syntax;
+    result->sourceRange = syntax.sourceRange();
     return *result;
 }
 
@@ -264,16 +266,19 @@ const AssertionExpr& AssertionExpr::bind(const PropertySpecSyntax& syntax,
     if (syntax.disable) {
         auto& disable = DisableIffAssertionExpr::fromSyntax(*syntax.disable, *result, context);
         disable.syntax = syntax.disable;
+        disable.sourceRange = syntax.disable->sourceRange();
         result = &disable;
     }
 
     if (syntax.clocking) {
         auto& clocking = ClockingAssertionExpr::fromSyntax(*syntax.clocking, *result, context);
         clocking.syntax = syntax.clocking;
+        clocking.sourceRange = syntax.clocking->sourceRange();
         result = &clocking;
     }
 
     const_cast<AssertionExpr*>(result)->syntax = &syntax;
+    const_cast<AssertionExpr*>(result)->sourceRange = syntax.sourceRange();
     return *result;
 }
 

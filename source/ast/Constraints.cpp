@@ -73,6 +73,7 @@ const Constraint& Constraint::bind(const ConstraintItemSyntax& syntax, const AST
     }
 
     result->syntax = &syntax;
+    result->sourceRange = syntax.sourceRange();
     return *result;
 }
 

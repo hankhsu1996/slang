@@ -305,6 +305,9 @@ public:
 
     const syntax::SyntaxNode* syntax = nullptr;
 
+    /// The source range of the expression, if it originated from source code.
+    SourceRange sourceRange;
+
     BinsSelectExpr(const BinsSelectExpr&) = delete;
     BinsSelectExpr& operator=(const BinsSelectExpr&) = delete;
 

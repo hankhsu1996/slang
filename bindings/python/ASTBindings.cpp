@@ -342,6 +342,7 @@ void registerAST(nb::module_& m) {
     nb::class_<Constraint>(m, "Constraint")
         .def_ro("kind", &Constraint::kind)
         .def_ro("syntax", &Constraint::syntax)
+        .def_ro("sourceRange", &Constraint::sourceRange)
         .def_prop_ro("bad", &Constraint::bad)
         .def("isEquivalentTo", &Constraint::isEquivalentTo, "other"_a)
         .def("__repr__", [](const Constraint& self) {
@@ -384,6 +385,7 @@ void registerAST(nb::module_& m) {
     nb::class_<AssertionExpr>(m, "AssertionExpr")
         .def_ro("kind", &AssertionExpr::kind)
         .def_ro("syntax", &AssertionExpr::syntax)
+        .def_ro("sourceRange", &AssertionExpr::sourceRange)
         .def_prop_ro("bad", &AssertionExpr::bad)
         .def("isEquivalentTo", &AssertionExpr::isEquivalentTo, "other"_a)
         .def("__repr__", [](const AssertionExpr& self) {
@@ -484,6 +486,7 @@ void registerAST(nb::module_& m) {
     nb::class_<BinsSelectExpr>(m, "BinsSelectExpr")
         .def_ro("kind", &BinsSelectExpr::kind)
         .def_ro("syntax", &BinsSelectExpr::syntax)
+        .def_ro("sourceRange", &BinsSelectExpr::sourceRange)
         .def_prop_ro("bad", &BinsSelectExpr::bad)
         .def("__repr__", [](const BinsSelectExpr& self) {
             return fmt::format("BinsSelectExpr(BinsSelectExprKind.{})", toString(self.kind));

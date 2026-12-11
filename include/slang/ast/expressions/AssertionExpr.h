@@ -122,6 +122,9 @@ public:
     /// be created manually in which case it may not have a syntax representation.
     const syntax::SyntaxNode* syntax = nullptr;
 
+    /// The source range of the expression, if it originated from source code.
+    SourceRange sourceRange;
+
     /// Reports an error if the assertion expression is not valid in a sequence.
     void requireSequence(const ASTContext& context) const;
 

@@ -42,6 +42,9 @@ public:
     /// be created manually in which case it may not have a syntax representation.
     const syntax::ConstraintItemSyntax* syntax = nullptr;
 
+    /// The source range of the constraint, if it originated from source code.
+    SourceRange sourceRange;
+
     Constraint(const Constraint&) = delete;
     Constraint& operator=(const Constraint&) = delete;
 

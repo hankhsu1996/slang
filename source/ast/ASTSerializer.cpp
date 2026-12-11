@@ -184,14 +184,7 @@ void ASTSerializer::visit(const T& elem, bool inMembersArray) {
                   std::is_base_of_v<Pattern, T>) {
         writer.startObject();
         if (auto sm = compilation.getSourceManager(); sm && includeSourceInfo) {
-            SourceRange range;
-            if constexpr (requires { elem.sourceRange; }) {
-                range = elem.sourceRange;
-            }
-            else if (elem.syntax) {
-                range = elem.syntax->sourceRange();
-            }
-
+            SourceRange range = elem.sourceRange;
             if (range.start() && range.end() && range.start() != SourceLocation::NoLocation &&
                 range.end() != SourceLocation::NoLocation) {
                 auto expanded = sm->getFullyExpandedRange(range);

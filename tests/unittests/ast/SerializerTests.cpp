@@ -6,6 +6,7 @@
 
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/ASTVisitor.h"
+#include "slang/syntax/AllSyntax.h"
 #include "slang/text/Json.h"
 
 using Catch::Matchers::ContainsSubstring;
@@ -2197,4 +2198,68 @@ endmodule
         assignments++;
     }
     CHECK(assignments == 3);
+}
+
+namespace {
+
+struct SourceRangeVisitor : public ASTVisitor<SourceRangeVisitor, VisitFlags::AllGood> {
+    int constraints = 0;
+    int assertions = 0;
+    int selects = 0;
+
+    template<typename T>
+    void handle(const T& node) {
+        if constexpr (std::is_base_of_v<Constraint, T> || std::is_base_of_v<AssertionExpr, T> ||
+                      std::is_base_of_v<BinsSelectExpr, T>) {
+            REQUIRE(node.syntax);
+            CHECK(node.sourceRange == node.syntax->sourceRange());
+            if constexpr (std::is_base_of_v<Constraint, T>)
+                constraints++;
+            else if constexpr (std::is_base_of_v<AssertionExpr, T>)
+                assertions++;
+            else
+                selects++;
+        }
+        visitDefault(node);
+    }
+};
+
+} // namespace
+
+TEST_CASE("Constraint, assertion and bins select nodes keep their source ranges") {
+    auto tree = SyntaxTree::fromText(R"(
+class C;
+    rand int x, y;
+    constraint c { if (x > 0) y < x; else { y == 0; } }
+endclass
+
+module top;
+    logic clk, a, b;
+    bit [1:0] p, q;
+
+    assert property (@(posedge clk) disable iff (b) (a ##1 b) |-> a);
+
+    covergroup cg @(posedge clk);
+        cp: coverpoint p;
+        cq: coverpoint q;
+        cr: cross cp, cq {
+            bins one = binsof(cp) intersect {1} && !binsof(cq) intersect {2};
+        }
+    endgroup
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    SourceRangeVisitor visitor;
+    compilation.getRoot().visit(visitor);
+
+    // The list, the conditional and its two bodies, the two relations.
+    CHECK(visitor.constraints >= 4);
+    // The clocking, the disable, the implication and the sequences under it.
+    CHECK(visitor.assertions >= 4);
+    // The binary select and the conditions under it, one of them negated.
+    CHECK(visitor.selects >= 4);
 }

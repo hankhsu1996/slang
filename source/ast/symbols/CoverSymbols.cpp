@@ -1091,6 +1091,7 @@ const BinsSelectExpr& BinsSelectExpr::bind(const BinsSelectExpressionSyntax& syn
     }
 
     result->syntax = &syntax;
+    result->sourceRange = syntax.sourceRange();
     return *result;
 }
 
