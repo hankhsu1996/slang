@@ -61,14 +61,20 @@ public:
 
     /// Gets the default value the parameter's declaration states, bound in the
     /// parameter's own scope, or nullptr if the declaration states none. Where
-    /// the parameter was not overridden this is its initializer. Where it was,
-    /// the default is bound when first asked for and nothing binding it
+    /// the parameter was given no value, by its instantiation or by a hierarchy
+    /// override, this is its initializer. Where it was given one, the default
+    /// is bound when first asked for and nothing binding it
     /// reports is kept: the default is not used there, so it need not be valid
     /// against the values the other parameters were given.
     const Expression* getDefaultValue() const;
 
     bool isFromConfig() const { return isFromConf; }
     void setIsFromConfig(bool newIsFromConf) { isFromConf = newIsFromConf; }
+
+    /// True if the value was given by a defparam or a command-line override,
+    /// which take precedence over the instantiation's own assignment [23.10].
+    bool isFromHierarchyOverride() const { return isFromHierOverride; }
+    void setIsFromHierarchyOverride(bool set) { isFromHierOverride = set; }
 
     bool isFromGenvar() const { return isFromGv; }
     void setIsFromGenvar(bool newIsFromGenvar) { isFromGv = newIsFromGenvar; }
@@ -84,6 +90,7 @@ private:
     mutable bool needsCoercion = false;
     mutable bool evaluating = false;
     bool isFromConf = false;
+    bool isFromHierOverride = false;
     bool isFromGv = false;
 };
 

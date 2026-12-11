@@ -4,6 +4,7 @@
 #include "Test.h"
 #include <fmt/format.h>
 
+#include "slang/ast/EvalContext.h"
 #include "slang/ast/Expression.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
@@ -2046,4 +2047,55 @@ endmodule
     REQUIRE(ae.getDefaultValue());
     CHECK(ae.getDefaultValue()->bad());
     NO_COMPILATION_ERRORS;
+}
+
+TEST_CASE("Parameter value given by a hierarchy override") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int A = 1, parameter int B = 2)();
+endmodule
+
+module top #(parameter int T = 0);
+    m #(.B(20)) a();
+    m #(.B(20)) b();
+    defparam a.A = 10;
+    defparam a.B = 30;
+endmodule
+)");
+
+    CompilationOptions options;
+    options.paramOverrides.push_back("T=5");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto param = [&](std::string_view path) -> auto& {
+        return root.lookupName<ParameterSymbol>(path);
+    };
+    EvalContext ctx(ASTContext(root, LookupLocation::max));
+    auto defaultOf = [&](const ParameterSymbol& p) {
+        REQUIRE(p.getDefaultValue());
+        return p.getDefaultValue()->eval(ctx).integer();
+    };
+
+    // A defparam gives the value, over the instantiation's own where it has one,
+    // and the default stays the declaration's either way.
+    auto& aa = param("top.a.A");
+    auto& ab = param("top.a.B");
+    CHECK(aa.isFromHierarchyOverride());
+    CHECK(ab.isFromHierarchyOverride());
+    CHECK(aa.getValue().integer() == 10);
+    CHECK(ab.getValue().integer() == 30);
+    CHECK(defaultOf(aa) == 1);
+    CHECK(defaultOf(ab) == 2);
+    CHECK_FALSE(param("top.b.A").isFromHierarchyOverride());
+    CHECK_FALSE(param("top.b.B").isFromHierarchyOverride());
+
+    // A command-line override gives the value of a top-level parameter, and
+    // the default is the declaration's.
+    auto& t = param("top.T");
+    CHECK(t.isFromHierarchyOverride());
+    CHECK(t.getValue().integer() == 5);
+    CHECK(defaultOf(t) == 0);
 }

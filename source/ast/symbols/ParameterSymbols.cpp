@@ -188,7 +188,7 @@ bool ParameterSymbol::isOverridden() const {
 }
 
 const Expression* ParameterSymbol::getDefaultValue() const {
-    if (!isOverridden())
+    if (!isOverridden() && !isFromHierarchyOverride())
         return getInitializer();
 
     if (overriddenDefault)
@@ -227,6 +227,8 @@ void ParameterSymbol::serializeTo(ASTSerializer& serializer) const {
     serializer.write("isLocal", isLocalParam());
     serializer.write("isPort", isPortParam());
     serializer.write("isBody", isBodyParam());
+    if (isFromHierarchyOverride())
+        serializer.write("isFromHierarchyOverride", true);
 }
 
 static DeclaredTypeFlags getTypeParamFlags(const Scope& scope) {
