@@ -128,6 +128,7 @@ void registerExpressions(nb::module_& m) {
 
     nb::class_<IntegerLiteral, Expression>(m, "IntegerLiteral")
         .def_ro("isDeclaredUnsized", &IntegerLiteral::isDeclaredUnsized)
+        .def_ro("isCompilerGenerated", &IntegerLiteral::isCompilerGenerated)
         .def_prop_ro("value", &IntegerLiteral::getValue);
 
     nb::class_<RealLiteral, Expression>(m, "RealLiteral")

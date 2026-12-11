@@ -21,6 +21,11 @@ public:
     /// unsized; if false, an explicit size was given.
     bool isDeclaredUnsized;
 
+    /// Indicates whether the literal was not written in the source but created
+    /// during compilation, such as the index of the element of a connection
+    /// given to one instance of an array.
+    bool isCompilerGenerated = false;
+
     IntegerLiteral(BumpAllocator& alloc, const Type& type, const SVInt& value,
                    bool isDeclaredUnsized, SourceRange sourceRange);
 

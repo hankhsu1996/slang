@@ -82,8 +82,10 @@ Expression& IntegerLiteral::fromConstant(const TypeProvider& typeProvider, const
     val.setSigned(true);
 
     auto& alloc = typeProvider.alloc;
-    return *alloc.emplace<IntegerLiteral>(alloc, typeProvider.getIntType(), std::move(val), true,
-                                          SourceRange::NoLocation);
+    auto result = alloc.emplace<IntegerLiteral>(alloc, typeProvider.getIntType(), std::move(val),
+                                                true, SourceRange::NoLocation);
+    result->isCompilerGenerated = true;
+    return *result;
 }
 
 ConstantValue IntegerLiteral::evalImpl(EvalContext&) const {
@@ -143,6 +145,8 @@ bool IntegerLiteral::isEquivalentImpl(const IntegerLiteral& rhs) const {
 
 void IntegerLiteral::serializeTo(ASTSerializer& serializer) const {
     serializer.write("value", getValue());
+    if (isCompilerGenerated)
+        serializer.write("isCompilerGenerated", true);
 }
 
 Expression& RealLiteral::fromSyntax(Compilation& compilation,

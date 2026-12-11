@@ -6,6 +6,7 @@
 #include "slang/ast/EvalContext.h"
 #include "slang/ast/ValuePath.h"
 #include "slang/ast/expressions/AssignmentExpressions.h"
+#include "slang/ast/expressions/ConversionExpression.h"
 #include "slang/ast/expressions/LiteralExpressions.h"
 #include "slang/ast/expressions/OperatorExpressions.h"
 #include "slang/ast/expressions/SelectExpressions.h"
@@ -488,6 +489,46 @@ endmodule
     for (auto op : concat.operands())
         totalWidth += op->type->getBitWidth();
     CHECK(totalWidth == 2);
+}
+
+TEST_CASE("Instance array connection indices are compiler generated") {
+    auto tree = SyntaxTree::fromText(R"(
+module leaf(input logic p);
+endmodule
+
+module top;
+    logic w [2:3];
+    leaf l [1:0] (.p(w));
+    wire x = w[2];
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto selector = [](const Expression& expr) -> const IntegerLiteral& {
+        auto e = &expr;
+        while (e->kind == ExpressionKind::Conversion)
+            e = &e->as<ConversionExpression>().operand();
+        return e->as<ElementSelectExpression>().selector().as<IntegerLiteral>();
+    };
+
+    // Each element of the instance array is connected to the element of `w`
+    // the compiler selects for it; no index was written for it.
+    auto& arr = root.lookupName<InstanceArraySymbol>("top.l");
+    REQUIRE(arr.elements.size() == 2);
+    for (auto elem : arr.elements) {
+        auto conn = elem->as<InstanceSymbol>().getPortConnections()[0]->getExpression();
+        REQUIRE(conn);
+        CHECK(selector(*conn).isCompilerGenerated);
+    }
+
+    // An index written in the source is not.
+    auto init = root.lookupName<NetSymbol>("top.x").getInitializer();
+    REQUIRE(init);
+    CHECK_FALSE(selector(*init).isCompilerGenerated);
 }
 
 TEST_CASE("Multidimensional instance array packed port slicing") {
