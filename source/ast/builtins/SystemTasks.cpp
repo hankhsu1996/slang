@@ -49,6 +49,22 @@ public:
     }
 };
 
+class SystemCallTask : public SimpleSystemTask {
+public:
+    SystemCallTask(const Type& intType, const Type& stringType) :
+        SimpleSystemTask(KnownSystemName::System, intType, 0, {&stringType}) {}
+
+    const Type& checkArguments(const ASTContext& context, const Args& args, SourceRange range,
+                               const Expression* iterExpr) const final {
+        auto& type = SimpleSystemTask::checkArguments(context, args, range, iterExpr);
+
+        // Called as a statement, $system is the task, which has no result [20.17.1].
+        if (!type.isError() && context.flags.has(ASTFlags::TopLevelStatement))
+            return context.getCompilation().getVoidType();
+        return type;
+    }
+};
+
 class DisplayTask : public SystemTaskBase {
 public:
     LiteralBase defaultIntFmt;
@@ -571,7 +587,7 @@ public:
         return Expression::bind(syntax, context);
     }
 
-    // Return type is 'int' but the actual value is always either 0 or 1
+    // The function's return type is 'int' but the actual value is always either 0 or 1
     std::optional<bitwidth_t> getEffectiveWidth() const final { return 1; }
 
     const Type& checkArguments(const ASTContext& context, const Args& args, SourceRange range,
@@ -626,7 +642,9 @@ public:
             }
         }
 
-        return comp.getIntType();
+        // Called as a statement, $cast is the task, which has no result [6.24.2].
+        return context.flags.has(ASTFlags::TopLevelStatement) ? comp.getVoidType()
+                                                              : comp.getIntType();
     }
 };
 
@@ -1031,8 +1049,7 @@ void Builtins::registerSystemTasks() {
     addSystemSubroutine(std::make_shared<ReadWriteMemTask>(KnownSystemName::WriteMemH, false));
     addSystemSubroutine(std::make_shared<SReadMemTask>(KnownSystemName::SReadMemB));
     addSystemSubroutine(std::make_shared<SReadMemTask>(KnownSystemName::SReadMemH));
-    addSystemSubroutine(std::make_shared<SimpleSystemTask>(KnownSystemName::System, intType, 0,
-                                                           std::vector<const Type*>{&stringType}));
+    addSystemSubroutine(std::make_shared<SystemCallTask>(intType, stringType));
     addSystemSubroutine(std::make_shared<SdfAnnotateTask>());
     addSystemSubroutine(std::make_shared<StaticAssertTask>());
     addSystemSubroutine(std::make_shared<FatalTask>());

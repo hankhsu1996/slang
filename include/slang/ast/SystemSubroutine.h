@@ -156,7 +156,7 @@ public:
                                    const syntax::ExpressionSyntax& syntax,
                                    const Args& previousArgs) const final;
     const Type& checkArguments(const ASTContext& context, const Args& args, SourceRange range,
-                               const Expression* iterExpr) const final;
+                               const Expression* iterExpr) const override;
 
 protected:
     SimpleSystemSubroutine(const std::string& name, SubroutineKind kind, size_t requiredArgs,

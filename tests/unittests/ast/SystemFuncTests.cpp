@@ -969,6 +969,44 @@ endmodule
     NO_COMPILATION_ERRORS;
 }
 
+TEST_CASE("$cast and $system called as a task or a function") {
+    auto tree = SyntaxTree::fromText(R"(
+class A;
+endclass
+
+class B extends A;
+endclass
+
+module m;
+    int i;
+    A a;
+    B b;
+
+    function automatic void f;
+        $cast(b, a);
+        void'($cast(b, a));
+        i = $cast(b, a);
+        $system("true");
+        void'($system("true"));
+        i = $system("true");
+    endfunction
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    // Only the bare statement calls the task form, which has no result [6.24.2] [20.17.1].
+    auto& f = compilation.getRoot().lookupName<SubroutineSymbol>("m.f");
+    auto& stmts = f.getBody().as<StatementList>().list;
+    REQUIRE(stmts.size() == 6);
+    CHECK(stmts[0]->as<ExpressionStatement>().expr.type->isVoid());
+    CHECK(stmts[1]->as<ExpressionStatement>().expr.type->isMatching(compilation.getIntType()));
+    CHECK(stmts[3]->as<ExpressionStatement>().expr.type->isVoid());
+    CHECK(stmts[4]->as<ExpressionStatement>().expr.type->isMatching(compilation.getIntType()));
+}
+
 TEST_CASE("$cast constant-result warning") {
     auto tree = SyntaxTree::fromText(R"(
 class A;
