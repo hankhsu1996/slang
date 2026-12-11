@@ -191,8 +191,13 @@ enum class SLANG_EXPORT ASTFlags : uint64_t {
     /// self-determined and diagnostics that would otherwise require a context
     /// (target) type are suppressed.
     UnknownPortConn = 1ull << 43,
+
+    /// Expression is the call inside a void-casted call statement. The call is to a
+    /// function [13.4.1], but like a top-level statement it can only be a call.
+    /// Cleared for nested subexpressions.
+    VoidCastedCall = 1ull << 44,
 };
-SLANG_BITMASK(ASTFlags, UnknownPortConn)
+SLANG_BITMASK(ASTFlags, VoidCastedCall)
 
 /// Various flags that can be applied to a constant expression evaluation.
 enum class SLANG_EXPORT EvalFlags : uint8_t {
