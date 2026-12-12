@@ -99,8 +99,9 @@ void CommandLine::setGroup(std::string_view name) {
     currentGroup = name;
 }
 
-void CommandLine::addInternal(std::string_view name, OptionStorage storage, std::string_view desc,
-                              std::string_view valueName, bitmask<CommandLineFlags> flags) {
+CommandLine::Option& CommandLine::addInternal(std::string_view name, OptionStorage storage,
+                                              std::string_view desc, std::string_view valueName,
+                                              bitmask<CommandLineFlags> flags) {
     if (name.empty())
         SLANG_THROW(std::invalid_argument("Name cannot be empty"));
 
@@ -144,6 +145,7 @@ void CommandLine::addInternal(std::string_view name, OptionStorage storage, std:
     }
 
     orderedOptions.emplace_back(option);
+    return *option;
 }
 
 void CommandLine::setPositional(std::vector<std::string>& values, std::string_view valueName,
@@ -831,16 +833,21 @@ void CommandLine::Option::set(std::string_view name, std::string_view value, boo
         }
     }
 
+    // A value from a command file (a parse that ignores duplicates) never
+    // replaces one from the command line, and gives way to it whichever
+    // comes first.
     std::visit(
         [&](auto&& arg) {
             if constexpr (std::is_same_v<OptionStrCallback, std::decay_t<decltype(arg)>>) {
+                if (isEnum && ignoreDup && setOnCommandLine)
+                    return;
                 set(arg, name, value, loc);
             }
             else if constexpr (std::is_same_v<OptionBoolCallback, std::decay_t<decltype(arg)>>) {
                 set(arg, name, value, loc);
             }
             else {
-                if (!allowValue(*arg)) {
+                if (!allowValue(*arg) && (ignoreDup || setOnCommandLine)) {
                     if (!ignoreDup) {
                         parent.addError(
                             fmt::format("more than one value provided for argument '{}'", name),
@@ -853,6 +860,9 @@ void CommandLine::Option::set(std::string_view name, std::string_view value, boo
             }
         },
         storage);
+
+    if (!ignoreDup)
+        setOnCommandLine = true;
 }
 
 std::optional<bool> CommandLine::Option::parseBool(std::string_view name, std::string_view value,
