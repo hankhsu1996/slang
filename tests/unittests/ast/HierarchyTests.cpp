@@ -2663,6 +2663,28 @@ endprimitive
     CHECK(cus[0]->members().front().name == "p");
 }
 
+TEST_CASE("Compilation unit syntax trees") {
+    auto tree1 = SyntaxTree::fromText(R"(
+int a;
+)");
+    auto tree2 = SyntaxTree::fromText(R"(
+int b;
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree1);
+    compilation.addSyntaxTree(tree2);
+    NO_COMPILATION_ERRORS;
+
+    auto cus = compilation.getCompilationUnits();
+    REQUIRE(cus.size() == 2);
+    CHECK(cus[0]->syntaxTree == tree1.get());
+    CHECK(cus[1]->syntaxTree == tree2.get());
+
+    auto& scope = compilation.createScriptScope();
+    CHECK(scope.syntaxTree == nullptr);
+}
+
 TEST_CASE("Nested modules multi-driven regress") {
     auto tree = SyntaxTree::fromText(R"(
 module m;

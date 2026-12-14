@@ -27,9 +27,15 @@ class Type;
 class SLANG_EXPORT CompilationUnitSymbol final : public Symbol, public Scope {
 public:
     std::optional<TimeScale> timeScale;
+
+    /// The syntax tree this compilation unit was created from, or nullptr if
+    /// constructed outside of any specific syntax tree.
+    const syntax::SyntaxTree* syntaxTree;
+
     const SourceLibrary& sourceLibrary;
 
-    CompilationUnitSymbol(Compilation& compilation, const SourceLibrary& sourceLibrary);
+    CompilationUnitSymbol(Compilation& compilation, const syntax::SyntaxTree* syntaxTree,
+                          const SourceLibrary& sourceLibrary);
 
     void addMembers(const syntax::SyntaxNode& syntax);
 

@@ -24,10 +24,10 @@ namespace slang::ast {
 using namespace parsing;
 using namespace syntax;
 
-CompilationUnitSymbol::CompilationUnitSymbol(Compilation& compilation,
+CompilationUnitSymbol::CompilationUnitSymbol(Compilation& compilation, const SyntaxTree* syntaxTree,
                                              const SourceLibrary& sourceLibrary) :
     Symbol(SymbolKind::CompilationUnit, "", SourceLocation()), Scope(compilation, this),
-    sourceLibrary(sourceLibrary) {
+    syntaxTree(syntaxTree), sourceLibrary(sourceLibrary) {
 
     // Default the time scale to the compilation default. If it turns out
     // this scope has a time unit declaration it will overwrite the member.

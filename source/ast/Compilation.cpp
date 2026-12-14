@@ -197,7 +197,7 @@ void Compilation::addSyntaxTree(std::shared_ptr<SyntaxTree> tree) {
     while (topNode->parent)
         topNode = topNode->parent;
 
-    auto unit = emplace<CompilationUnitSymbol>(*this, *lib);
+    auto unit = emplace<CompilationUnitSymbol>(*this, tree.get(), *lib);
     unit->setSyntax(*topNode);
     root->addMember(*unit);
     compilationUnits.push_back(unit);
@@ -1620,7 +1620,7 @@ const NameSyntax& Compilation::tryParseName(std::string_view name, Diagnostics& 
 CompilationUnitSymbol& Compilation::createScriptScope() {
     SLANG_ASSERT(!isFrozen());
 
-    auto unit = emplace<CompilationUnitSymbol>(*this, getDefaultLibrary());
+    auto unit = emplace<CompilationUnitSymbol>(*this, nullptr, getDefaultLibrary());
     root->addMember(*unit);
     return *unit;
 }
