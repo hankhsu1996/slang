@@ -563,6 +563,9 @@ void NetSymbol::serializeTo(ASTSerializer& serializer) const {
     if (isImplicit)
         serializer.write("isImplicit", isImplicit);
 
+    if (isFromBind)
+        serializer.write("isFromBind", isFromBind);
+
     switch (expansionHint) {
         case Vectored:
             serializer.write("expansionHint", "vectored"sv);

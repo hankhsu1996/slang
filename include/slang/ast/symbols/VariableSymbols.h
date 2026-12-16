@@ -172,6 +172,11 @@ public:
     enum ExpansionHint { None, Vectored, Scalared } expansionHint = None;
     bool isImplicit = false;
 
+    /// Set if this is an implicit net created for a port connection of an
+    /// instantiation a bind directive inserted, which puts the net in the
+    /// bind target's scope though the bind directive's text declares it.
+    bool isFromBind = false;
+
     NetSymbol(std::string_view name, SourceLocation loc, const NetType& netType);
 
     const TimingControl* getDelay() const;

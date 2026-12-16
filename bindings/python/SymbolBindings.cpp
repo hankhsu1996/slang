@@ -330,6 +330,7 @@ void registerSymbols(nb::module_& m) {
     nb::class_<NetSymbol, ValueSymbol> netSymbol(m, "NetSymbol");
     netSymbol.def_ro("expansionHint", &NetSymbol::expansionHint)
         .def_ro("isImplicit", &NetSymbol::isImplicit)
+        .def_ro("isFromBind", &NetSymbol::isFromBind)
         .def_prop_ro("netType", [](const NetSymbol& self) { return &self.netType; })
         .def_prop_ro("delay", &NetSymbol::getDelay)
         .def_prop_ro("chargeStrength", &NetSymbol::getChargeStrength)

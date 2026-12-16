@@ -1820,6 +1820,37 @@ endmodule
     NO_COMPILATION_ERRORS;
 }
 
+TEST_CASE("Implicit nets of bind directives are marked") {
+    auto tree = SyntaxTree::fromText(R"(
+checker c(q);
+endchecker
+
+module leaf(input a);
+endmodule
+
+module target;
+    leaf l0(.a(own));
+endmodule
+
+module top;
+    target t();
+    bind top.t leaf l1(.a(bound));
+    bind top.t c c1(checked);
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    CHECK(compilation.getAllDiagnostics().filter({diag::ImplicitNet}).empty());
+
+    auto& root = compilation.getRoot();
+    auto& own = root.lookupName<NetSymbol>("top.t.own");
+    CHECK(own.isImplicit);
+    CHECK_FALSE(own.isFromBind);
+    CHECK(root.lookupName<NetSymbol>("top.t.bound").isFromBind);
+    CHECK(root.lookupName<NetSymbol>("top.t.checked").isFromBind);
+}
+
 TEST_CASE("Bind directive errors") {
     auto tree = SyntaxTree::fromText(R"(
 module m;

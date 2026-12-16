@@ -2221,8 +2221,11 @@ void createImplicitNets(const HierarchicalInstanceSyntax& instance, const ASTCon
         Expression::findPotentiallyImplicitNets(*expr, ctx, implicitNets);
 
         for (auto ins : implicitNets) {
-            if (implicitNetNames.emplace(ins->identifier.valueText()).second)
-                results.push_back(&NetSymbol::createImplicit(ctx, *ins, netType));
+            if (implicitNetNames.emplace(ins->identifier.valueText()).second) {
+                auto& net = NetSymbol::createImplicit(ctx, *ins, netType);
+                net.isFromBind = flags.has(InstanceFlags::FromBind);
+                results.push_back(&net);
+            }
         }
     }
 }
