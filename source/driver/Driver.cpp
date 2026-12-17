@@ -381,8 +381,8 @@ void Driver::addStandardArgs() {
                 "(e.g. genblk1)");
     addCompFlag(CompilationFlags::AllowVirtualIfaceWithOverride,
                 "--allow-virtual-iface-with-override",
-                "Allow interface instances that are bind/defparam targets to be assigned "
-                "to virtual interfaces");
+                "Allow interface instances that are bind/defparam targets, or that have "
+                "config rules applied inside them, to be assigned to virtual interfaces");
     addCompFlag(CompilationFlags::AllowVirtualIfaceHierRefs, "--allow-virtual-iface-hier-refs",
                 "Allow interfaces whose code contains hierarchical references to objects "
                 "outside the interface to be used in virtual interfaces");
