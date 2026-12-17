@@ -1543,6 +1543,25 @@ void Compilation::noteNestedConfigRule(const Scope& scope, const ConfigRule& rul
     }
 }
 
+void Compilation::noteNestedLiblistDefinition(const Scope& scope, std::string_view name,
+                                              const DefinitionSymbol& definition,
+                                              SourceRange range) {
+    if (lookupDefinition(name, scope, nullptr).definition == &definition)
+        return;
+
+    for (auto body = scope.getContainingInstance(); body;) {
+        if (!nestedLiblistChanges.emplace(body, range).second)
+            break;
+
+        auto parentScope = body->parentInstance ? body->parentInstance->getParentScope() : nullptr;
+        body = parentScope ? parentScope->getContainingInstance() : nullptr;
+    }
+}
+
+bool Compilation::hasInstanceChangedByConfig(const InstanceBodySymbol& body) const {
+    return nestedConfigRules.contains(&body) || nestedLiblistChanges.contains(&body);
+}
+
 void Compilation::noteConfiguredVirtualIfaceAssignment(const InstanceBodySymbol& iface,
                                                        const Scope& scope, SourceRange range) {
     SLANG_ASSERT(!isFrozen());
@@ -2487,12 +2506,18 @@ void Compilation::checkVirtualIfaceInstance(const InstanceSymbol& instance) {
 
 void Compilation::checkConfiguredVirtualIfaceAssignments() {
     // A virtual interface type elaborates its interface from source, without
-    // any config rules, so an interface instance can't be assigned to one if
-    // a config rule changed an instance somewhere inside it.
+    // any configuration, so an interface instance can't be assigned to one if
+    // a config rule or a library list changed an instance somewhere inside it.
     for (auto& assignment : configuredVirtualIfaceAssignments) {
         if (auto it = nestedConfigRules.find(assignment.iface); it != nestedConfigRules.end()) {
             auto& diag = assignment.scope->addDiag(diag::VirtualIfaceConfigRule, assignment.range);
             diag.addNote(diag::NoteConfigRule, it->second->syntax->sourceRange());
+        }
+        else if (auto lit = nestedLiblistChanges.find(assignment.iface);
+                 lit != nestedLiblistChanges.end()) {
+            auto& diag = assignment.scope->addDiag(diag::VirtualIfaceConfigLiblist,
+                                                   assignment.range);
+            diag.addNote(diag::NoteDeclarationHere, lit->second);
         }
     }
     configuredVirtualIfaceAssignments.clear();

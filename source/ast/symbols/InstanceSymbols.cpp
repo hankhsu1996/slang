@@ -687,6 +687,11 @@ void InstanceSymbol::fromSyntax(Compilation& comp, const HierarchyInstantiationS
                 paramBuilder.setAssignments(*confRule->paramOverrides, /* isFromConfig */ true);
             }
         }
+        else if (resolvedConfig) {
+            comp.noteNestedLiblistDefinition(*context.scope, defName, definition,
+                                             specificInstance ? specificInstance->sourceRange()
+                                                              : syntax.sourceRange());
+        }
 
         builder.reset(definition, paramBuilder, localConfig, defResult.configRoot,
                       instanceDepth + 1);

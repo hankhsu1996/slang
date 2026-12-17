@@ -766,6 +766,7 @@ error NonblockingDynamicAssign "nonblocking assignments to elements of dynamical
 error VoidAssignment "expression of type 'void' cannot be used in assignments"
 error VirtualIfaceDefparam "interface instance cannot be assigned to a virtual interface because it is the target of a defparam or bind directive"
 error VirtualIfaceConfigRule "interface instance cannot be assigned to a virtual interface because a config rule changes an instance inside it"
+error VirtualIfaceConfigLiblist "interface instance cannot be assigned to a virtual interface because a library list binds an instance inside it to another definition"
 error MultipleDefaultDistWeight "'default' cannot be used more than once in dist item list"
 error DistRealRangeWeight "'dist' for a range of real values must include an explicit weight and must use the ':/' operator"
 warning cannot-index-scalar CannotIndexScalar "scalar type cannot be indexed"
