@@ -138,11 +138,17 @@ static void addProperty(Scope& scope, std::string_view name, VariableLifetime li
     scope.addMember(prop);
 }
 
-static void addBuiltInMethods(Scope& scope, bool isCovergroup) {
+// The predefined coverage methods [19.8] aren't added as members of the scope, since
+// coverage items and formal arguments can share their names; lookup finds them by
+// whether the name is called.
+static SmallVector<const SubroutineSymbol*> makeBuiltInMethods(const Scope& scope,
+                                                               bool isCovergroup) {
     auto& comp = scope.getCompilation();
+    SmallVector<const SubroutineSymbol*> methods;
     auto makeFunc = [&](std::string_view funcName, const Type& returnType) {
         MethodBuilder builder(comp, funcName, returnType, SubroutineKind::Function);
-        scope.addMember(builder.symbol);
+        builder.symbol.setParent(scope);
+        methods.push_back(&builder.symbol);
         return builder;
     };
 
@@ -165,6 +171,7 @@ static void addBuiltInMethods(Scope& scope, bool isCovergroup) {
 
     makeFunc("start"sv, void_t);
     makeFunc("stop"sv, void_t);
+    return methods;
 }
 
 CovergroupBodySymbol::CovergroupBodySymbol(Compilation& comp, SourceLocation loc) :
@@ -204,8 +211,6 @@ CovergroupBodySymbol::CovergroupBodySymbol(Compilation& comp, SourceLocation loc
         type_option.addField("real_interval"sv, real_t, VariableFlags::ImmutableCoverageOption);
     addProperty(*this, "type_option"sv, VariableLifetime::Static, type_option);
 
-    addBuiltInMethods(*this, true);
-
     lastBuiltinMember = getLastMember();
 }
 
@@ -239,6 +244,7 @@ const CovergroupType& CovergroupType::fromSyntax(const Scope& scope,
     result->setSyntax(syntax);
     result->setAttributes(scope, syntax.attributes);
 
+    auto methods = makeBuiltInMethods(*body, true);
     if (!syntax.extends) {
         if (syntax.portList) {
             SmallVector<FormalArgumentSymbol*> args;
@@ -256,7 +262,8 @@ const CovergroupType& CovergroupType::fromSyntax(const Scope& scope,
         }
 
         MethodBuilder sample(comp, "sample"sv, comp.getVoidType(), SubroutineKind::Function);
-        body->addMember(sample.symbol);
+        sample.symbol.setParent(*body);
+        methods.push_back(&sample.symbol);
 
         if (syntax.event && syntax.event->kind == SyntaxKind::WithFunctionSample) {
             auto& wfs = syntax.event->as<WithFunctionSampleSyntax>();
@@ -278,6 +285,7 @@ const CovergroupType& CovergroupType::fromSyntax(const Scope& scope,
         }
     }
 
+    body->builtInMethods = methods.copy(comp);
     result->addMember(*body);
 
     OptionBuilder options(*body);
@@ -378,6 +386,34 @@ void CovergroupType::inheritMembers(function_ref<void(const Symbol&)> insertCB) 
             auto wrapper = comp.emplace<TransparentMemberSymbol>(*toWrap);
             insertCB(*wrapper);
         }
+    }
+}
+
+const SubroutineSymbol* CovergroupType::findBuiltInMethod(const Scope& scope,
+                                                          std::string_view name) {
+    auto findIn = [name](std::span<const SubroutineSymbol* const> methods) {
+        auto it = std::ranges::find(methods, name, &SubroutineSymbol::name);
+        return it == methods.end() ? nullptr : *it;
+    };
+
+    auto& symbol = scope.asSymbol();
+    switch (symbol.kind) {
+        case SymbolKind::CovergroupBody: {
+            if (auto method = findIn(symbol.as<CovergroupBodySymbol>().builtInMethods))
+                return method;
+
+            // A derived covergroup uses the sample method of its base group.
+            auto& type = symbol.getParentScope()->asSymbol().as<CovergroupType>();
+            if (auto base = type.getBaseGroup(); base && base->kind == SymbolKind::CovergroupType)
+                return findBuiltInMethod(base->as<CovergroupType>().getBody(), name);
+            return nullptr;
+        }
+        case SymbolKind::Coverpoint:
+            return findIn(symbol.as<CoverpointSymbol>().builtInMethods);
+        case SymbolKind::CoverCross:
+            return findIn(symbol.as<CoverCrossSymbol>().builtInMethods);
+        default:
+            return nullptr;
     }
 }
 
@@ -831,7 +867,7 @@ CoverpointSymbol::CoverpointSymbol(Compilation& comp, std::string_view name, Sou
         type_option.addField("real_interval"sv, real_t, VariableFlags::ImmutableCoverageOption);
     addProperty(*this, "type_option"sv, VariableLifetime::Static, type_option);
 
-    addBuiltInMethods(*this, false);
+    builtInMethods = makeBuiltInMethods(*this, false).copy(comp);
 }
 
 CoverpointSymbol& CoverpointSymbol::fromSyntax(const Scope& scope, const CoverpointSyntax& syntax) {
@@ -978,7 +1014,7 @@ CoverCrossSymbol::CoverCrossSymbol(Compilation& comp, std::string_view name, Sou
     type_option.addField("comment"sv, string_t);
     addProperty(*this, "type_option"sv, VariableLifetime::Static, type_option);
 
-    addBuiltInMethods(*this, false);
+    builtInMethods = makeBuiltInMethods(*this, false).copy(comp);
 }
 
 CoverCrossSymbol& CoverCrossSymbol::fromSyntax(const Scope& scope, const CoverCrossSyntax& syntax,

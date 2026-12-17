@@ -625,6 +625,78 @@ endmodule
     NO_COMPILATION_ERRORS;
 }
 
+TEST_CASE("Coverage items and formals named after built-in coverage methods") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    logic [1:0] a;
+    int start, stop;
+    int covered, total;
+    real r;
+
+    covergroup bins_named @(a);
+        cp: coverpoint a {
+            bins start[] = {[0:1]};
+            bins stop = {2};
+            bins get_coverage = {3};
+            option.weight = get_inst_coverage() > 0 ? 1 : 2;
+        }
+        cq: coverpoint a {
+            bins get_inst_coverage[] = {[0:3]};
+            bins sample = {0};
+        }
+    endgroup
+
+    covergroup items_named @(a);
+        start: coverpoint a;
+        stop: coverpoint a;
+        sample: coverpoint a;
+        set_inst_name: cross start, stop;
+        get_coverage: cross a, stop;
+    endgroup
+
+    covergroup implicit_items @(a);
+        cross start, stop;
+    endgroup
+
+    covergroup sample_formals with function sample(int start, int stop, int get_inst_coverage);
+        c1: coverpoint start { bins r[] = {[0:3]}; }
+        c2: coverpoint stop iff (get_inst_coverage > 0);
+    endgroup
+
+    covergroup group_formal(int get_coverage) @(a);
+        c: coverpoint covered { bins r[] = {[0:get_coverage]}; }
+    endgroup
+
+    bins_named g1 = new;
+    items_named g2 = new;
+    implicit_items g3 = new;
+    sample_formals g4 = new;
+    group_formal g5 = new(3);
+
+    initial begin
+        g1.cp.start();
+        g1.cp.stop();
+        r = g1.cq.get_inst_coverage(covered, total);
+        r = bins_named::cp::get_coverage(covered, total);
+        g2.start.stop();
+        g2.stop.start();
+        g2.set_inst_name.start();
+        g2.set_inst_name("x");
+        r = g2.get_coverage.get_inst_coverage();
+        r = items_named::get_coverage(covered, total);
+        g2.sample();
+        g2.sample.stop();
+        g4.sample(1, 2, 3);
+        g4.start();
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+}
+
 TEST_CASE("Covergroup overriding sample method") {
     auto tree = SyntaxTree::fromText(R"(
 module m;
@@ -960,6 +1032,42 @@ endclass
     auto& derived = compilation.getRoot().compilationUnits[0]->find<ClassType>("derived");
     auto& g1 = derived.find<ClassPropertySymbol>("g1");
     CHECK(g1.getType().as<CovergroupType>().classProperty == &g1);
+}
+
+TEST_CASE("v1800-2023: derived covergroup items named after built-in coverage methods") {
+    auto options = optionsFor(LanguageVersion::v1800_2023);
+    auto tree = SyntaxTree::fromText(R"(
+class base;
+    covergroup g1 with function sample(int start);
+        stop: coverpoint start;
+    endgroup
+
+    function new();
+        g1 = new;
+    endfunction
+endclass
+
+class derived extends base;
+    covergroup extends g1;
+        sample: coverpoint start;
+        start: coverpoint start { bins get_coverage[] = {[0:3]}; }
+    endgroup :g1
+
+    function new();
+        super.new();
+        g1 = new;
+        g1.sample(1);
+        g1.stop.stop();
+        g1.sample.start();
+        void'(g1.start.get_coverage());
+    endfunction
+endclass
+)",
+                                     options);
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
 }
 
 TEST_CASE("Covergroup missing base") {

@@ -93,7 +93,8 @@ enum class SLANG_EXPORT LookupFlags {
 
     /// The name is the target of an invocation with an argument list, such as
     /// `foo(a)`. Upward lookup for a simple name can then also find named
-    /// sequences and properties in a parent instance.
+    /// sequences and properties in a parent instance, and the name finds a
+    /// predefined coverage method ahead of a coverage item of the same name.
     HasArguments = 1 << 16,
 
     /// Treat this lookup as hierarchical even if it's a simple name.

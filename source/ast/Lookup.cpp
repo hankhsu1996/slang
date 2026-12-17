@@ -932,6 +932,17 @@ bool resolveColonNames(SmallVectorBase<NamePlusLoc>& nameParts, int colonParts,
             symbol = symbol->as<Scope>().find(name.text);
         }
 
+        // The predefined coverage methods [19.8] aren't members, so a call finds one
+        // ahead of a coverage item of the same name, and only the last segment is called.
+        if (isCovergroup(*savedSymbol) &&
+            (!symbol || (nameParts.size() == 1 && flags.has(LookupFlags::HasArguments)))) {
+            auto& scope = savedSymbol->kind == SymbolKind::CovergroupType
+                              ? savedSymbol->as<CovergroupType>().getBody()
+                              : savedSymbol->as<Scope>();
+            if (auto method = CovergroupType::findBuiltInMethod(scope, name.text))
+                symbol = method;
+        }
+
         if (!symbol) {
             DiagCode code = diag::UnknownClassMember;
             const Scope* searchScope;
@@ -2003,6 +2014,16 @@ void Lookup::unqualifiedImpl(const Scope& scope, std::string_view name, LookupLo
         result.found = nullptr;
     };
 
+    // The predefined coverage methods [19.8] aren't members of their scope, so a call
+    // finds one ahead of a coverage item of the same name, and any other name never
+    // finds one, which leaves formal arguments of that name visible.
+    if (flags.has(LookupFlags::HasArguments)) {
+        if (auto method = CovergroupType::findBuiltInMethod(scope, name)) {
+            result.found = method;
+            return;
+        }
+    }
+
     // Try a simple name lookup to see if we find anything.
     auto& nameMap = scope.getNameMap();
     const Symbol* symbol = nullptr;
@@ -2406,9 +2427,10 @@ void Lookup::qualified(const ScopedNameSyntax& syntax, const ASTContext& context
         case SyntaxKind::IdentifierName:
         case SyntaxKind::IdentifierSelectName:
         case SyntaxKind::ClassName:
-            // Start by trying to find the first name segment using normal unqualified lookup
-            unqualifiedImpl(scope, name, context.getLocation(), first.range, flags, {}, result,
-                            scope, nullptr);
+            // Start by trying to find the first name segment using normal unqualified lookup.
+            // Any arguments belong to the last segment, not this one.
+            unqualifiedImpl(scope, name, context.getLocation(), first.range,
+                            flags & ~LookupFlags::HasArguments, {}, result, scope, nullptr);
             break;
         case SyntaxKind::UnitScope: {
             // Walk upward to find the compilation unit scope.

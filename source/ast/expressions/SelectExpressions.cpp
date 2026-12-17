@@ -1009,6 +1009,14 @@ Expression& MemberAccessExpression::fromSelector(
     }
 
     const Symbol* member = scope->find(selector.name);
+
+    // The predefined coverage methods [19.8] aren't members, so a call finds one
+    // ahead of a coverage item of the same name.
+    if (!member || (invocation && invocation->arguments)) {
+        if (auto method = CovergroupType::findBuiltInMethod(*scope, selector.name))
+            member = method;
+    }
+
     if (!member) {
         if (auto result = tryBindSpecialMethod(comp, expr, selector, invocation, withClause,
                                                context)) {
