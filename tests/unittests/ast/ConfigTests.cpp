@@ -1450,6 +1450,68 @@ endconfig
     CHECK(compilation2.getAllDiagnostics().empty());
 }
 
+TEST_CASE("Configs that change instances inside an instance, by rule or by library list") {
+    auto lib1 = std::make_unique<SourceLibrary>("lib1", 1);
+    auto lib2 = std::make_unique<SourceLibrary>("lib2", 2);
+
+    auto tree1 = SyntaxTree::fromText(R"(
+interface inner;
+    logic a;
+endinterface
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      lib1.get());
+
+    auto tree2 = SyntaxTree::fromText(R"(
+interface inner;
+    logic [1:0] a;
+endinterface
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      lib2.get());
+
+    auto tree3 = SyntaxTree::fromText(R"(
+interface ifc;
+    inner n();
+endinterface
+
+module top;
+    ifc plain();
+    ifc listed();
+    ifc ruled();
+endmodule
+
+config cfg;
+    design top;
+    default liblist work lib1 lib2;
+    instance top.listed liblist work lib2 lib1;
+    instance top.ruled.n use lib1.inner;
+endconfig
+)");
+    CompilationOptions options;
+    options.topModules.emplace("cfg");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree1);
+    compilation.addSyntaxTree(tree2);
+    compilation.addSyntaxTree(tree3);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto changed = [&](std::string_view path) {
+        return compilation.hasInstanceChangedByConfig(root.lookupName<InstanceSymbol>(path).body);
+    };
+
+    // The default library list binds plain.n to the definition it would have
+    // without the configuration; the instance's own list binds listed.n to another.
+    CHECK(!changed("top.plain"));
+    CHECK(changed("top.listed"));
+    CHECK(changed("top.ruled"));
+    CHECK(changed("top"));
+    CHECK(&root.lookupName<InstanceSymbol>("top.listed.n").getDefinition().sourceLibrary ==
+          lib2.get());
+}
+
 TEST_CASE("Config cell rules don't apply to virtual interface types") {
     auto tree = SyntaxTree::fromText(R"(
 config cfg1;

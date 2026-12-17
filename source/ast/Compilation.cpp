@@ -1543,6 +1543,24 @@ void Compilation::noteNestedConfigRule(const Scope& scope, const ConfigRule& rul
     }
 }
 
+void Compilation::noteNestedLiblistDefinition(const Scope& scope, std::string_view name,
+                                              const DefinitionSymbol& definition) {
+    if (lookupDefinition(name, scope, nullptr).definition == &definition)
+        return;
+
+    for (auto body = scope.getContainingInstance(); body;) {
+        if (!nestedLiblistChanges.emplace(body).second)
+            break;
+
+        auto parentScope = body->parentInstance ? body->parentInstance->getParentScope() : nullptr;
+        body = parentScope ? parentScope->getContainingInstance() : nullptr;
+    }
+}
+
+bool Compilation::hasInstanceChangedByConfig(const InstanceBodySymbol& body) const {
+    return nestedConfigRules.contains(&body) || nestedLiblistChanges.contains(&body);
+}
+
 void Compilation::noteConfiguredVirtualIfaceAssignment(const InstanceBodySymbol& iface,
                                                        const Scope& scope, SourceRange range) {
     SLANG_ASSERT(!isFrozen());
