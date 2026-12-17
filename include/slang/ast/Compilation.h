@@ -744,20 +744,6 @@ public:
     /// that a config rule changed something inside them.
     void noteNestedConfigRule(const Scope& scope, const ConfigRule& rule);
 
-    /// Notes that a library list bound an instance being created in the given scope,
-    /// with no config rule naming it, to the given definition, so that the instances
-    /// above it can tell whether the library list changed something inside them:
-    /// it did if the same name finds another definition without any configuration.
-    void noteNestedLiblistDefinition(const Scope& scope, std::string_view name,
-                                     const DefinitionSymbol& definition);
-
-    /// Returns true if a configuration changed an instance somewhere inside the given
-    /// instance body: a config rule chose its definition or parameters, or a library list
-    /// bound it to another definition than it would have without the configuration.
-    /// Instances are created lazily, so this only answers for the part of the hierarchy
-    /// beneath the body that has been elaborated.
-    bool hasInstanceChangedByConfig(const InstanceBodySymbol& body) const;
-
     /// Notes that an interface instance within a configuration is being assigned to a
     /// virtual interface. Once the hierarchy beneath the instance has been elaborated
     /// this gets checked for config rules that changed something inside it.
@@ -1100,10 +1086,6 @@ private:
     // A map from instance bodies to a config rule that chose the definition or
     // parameters of some instance beneath them. Only bodies with such a rule are present.
     flat_hash_map<const InstanceBodySymbol*, const ConfigRule*> nestedConfigRules;
-
-    // Instance bodies with some instance beneath them that a library list bound to
-    // another definition than it would have without the configuration.
-    flat_hash_set<const InstanceBodySymbol*> nestedLiblistChanges;
 
     // A list of assignments via hierarchical reference.
     std::vector<const HierarchicalReference*> hierarchicalAssignments;
