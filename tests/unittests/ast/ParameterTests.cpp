@@ -4,6 +4,8 @@
 #include "Test.h"
 #include <fmt/format.h>
 
+#include "slang/ast/EvalContext.h"
+#include "slang/ast/Expression.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
 #include "slang/ast/symbols/ParameterSymbols.h"
@@ -2048,6 +2050,167 @@ endmodule
     CHECK(style("top.e", "B") == Named);
     CHECK(style("top.f[1]", "A") == Named);
     CHECK(style("top.f[1]", "L") == None);
+}
+
+TEST_CASE("Parameter default value of an overridden parameter") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int W = 8, parameter int D = W * 2, parameter int E = W(1),
+           parameter int N)();
+endmodule
+
+module top;
+    m #(.W(4), .D(100), .E(1), .N(3)) a();
+    m #(.W(5), .E(2), .N(3)) b();
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto param = [&](std::string_view path) -> auto& {
+        return root.lookupName<ParameterSymbol>(path);
+    };
+
+    // Not overridden, the default is the initializer.
+    auto& bd = param("top.b.D");
+    CHECK(bd.getDefaultValue() == bd.getInitializer());
+
+    // Overridden, the default is the declaration's, bound in the parameter's own
+    // scope, so it names the instance's own W.
+    auto& ad = param("top.a.D");
+    auto defaultD = ad.getDefaultValue();
+    REQUIRE(defaultD);
+    CHECK(defaultD != ad.getInitializer());
+    CHECK(ad.getValue().integer() == 100);
+
+    auto& w = param("top.a.W");
+    bool namesW = false;
+    defaultD->visitSymbolReferences(
+        [&](const Expression&, const Symbol& sym) { namesW |= &sym == &w; });
+    CHECK(namesW);
+
+    // A parameter declared with no default has none.
+    CHECK(param("top.a.N").getDefaultValue() == nullptr);
+
+    // A default that does not hold where it is not used comes back bad.
+    auto& ae = param("top.a.E");
+    REQUIRE(ae.getDefaultValue());
+    CHECK(ae.getDefaultValue()->bad());
+}
+
+TEST_CASE("Parameter default value under a defparam or command-line override") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int A = 1, parameter int B = 2, parameter U = 5,
+           parameter [3:0] V = 9, parameter [3:0] Q [2] = '{1, 2})();
+endmodule
+
+module top #(parameter int T = 0);
+    m #(.B(20), .U("abc"), .V(2), .Q('{3, 4})) a();
+    defparam a.A = 10;
+    defparam a.B = 30;
+    m b();
+    defparam b.U = 7;
+endmodule
+)");
+
+    CompilationOptions options;
+    options.paramOverrides.push_back("T=5");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto param = [&](std::string_view path) -> auto& {
+        return root.lookupName<ParameterSymbol>(path);
+    };
+    EvalContext ctx(ASTContext(root, LookupLocation::max));
+    auto defaultOf = [&](std::string_view path) {
+        auto def = param(path).getDefaultValue();
+        REQUIRE(def);
+        return def->eval(ctx).integer();
+    };
+
+    // A defparam gives the value, over the instantiation's own where it has one,
+    // and the default stays the declaration's either way.
+    CHECK(param("top.a.A").getValue().integer() == 10);
+    CHECK(param("top.a.B").getValue().integer() == 30);
+    CHECK(defaultOf("top.a.A") == 1);
+    CHECK(defaultOf("top.a.B") == 2);
+
+    // A parameter whose type is inferred takes it from the default, not from
+    // the overriding value.
+    auto& au = param("top.a.U");
+    CHECK(au.getType().toString() == "logic[23:0]");
+    REQUIRE(au.getDefaultValue());
+    CHECK(au.getDefaultValue()->type->toString() == "logic signed[31:0]");
+    CHECK(defaultOf("top.a.U") == 5);
+    CHECK(defaultOf("top.b.U") == 5);
+
+    // A range or unpacked dimensions the declaration states are kept.
+    auto& av = param("top.a.V");
+    REQUIRE(av.getDefaultValue());
+    CHECK(av.getDefaultValue()->type->toString() == "logic[3:0]");
+    CHECK(defaultOf("top.a.V") == 9);
+
+    auto& aq = param("top.a.Q");
+    REQUIRE(aq.getDefaultValue());
+    CHECK(aq.getDefaultValue()->type == &aq.getType());
+
+    // A command-line value overrides a top-level parameter.
+    auto& t = param("top.T");
+    CHECK(t.isOverridden());
+    CHECK(t.getValue().integer() == 5);
+    CHECK(defaultOf("top.T") == 0);
+}
+
+TEST_CASE("Type parameter default types") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int W = 8, parameter type T = logic [W-1:0],
+           parameter type U = T, parameter type V = W, parameter type N)();
+endmodule
+
+module top;
+    m #(.W(4), .T(byte), .U(int), .V(int), .N(int)) a();
+    m #(.W(5), .V(int), .N(int)) b();
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto param = [&](std::string_view instance, std::string_view name) -> auto& {
+        auto& body = root.lookupName<InstanceSymbol>(instance).body;
+        return body.find(name)->as<TypeParameterSymbol>();
+    };
+
+    // Not overridden, the default is the parameter's type.
+    auto& bt = param("top.b", "T");
+    REQUIRE(bt.getDefaultType());
+    CHECK(bt.getDefaultType() == &bt.targetType.getType());
+
+    // Overridden, the default is the declaration's, bound in the parameter's own
+    // scope, so it reads the instance's own W and T.
+    auto& at = param("top.a", "T");
+    REQUIRE(at.getDefaultType());
+    CHECK(at.getDefaultType()->toString() == "logic[3:0]");
+    CHECK(at.targetType.getType().toString() == "byte");
+
+    auto& au = param("top.a", "U");
+    REQUIRE(au.getDefaultType());
+    CHECK(au.getDefaultType()->getCanonicalType().toString() == "byte");
+
+    // A parameter declared with no default has none.
+    CHECK(param("top.a", "N").getDefaultType() == nullptr);
+
+    // A default that does not hold where it is not used comes back an error.
+    auto& av = param("top.a", "V");
+    REQUIRE(av.getDefaultType());
+    CHECK(av.getDefaultType()->isError());
 }
 
 TEST_CASE("Parameter value given by a hierarchy override") {

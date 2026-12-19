@@ -913,7 +913,9 @@ public:
 
 private:
     friend class Lookup;
+    friend class ParameterSymbol;
     friend class Scope;
+    friend class TypeParameterSymbol;
     friend struct DiagnosticVisitor;
 
     // Collected information about a resolved bind directive.

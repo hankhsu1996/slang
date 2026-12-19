@@ -284,13 +284,15 @@ void registerSymbols(nb::module_& m) {
     paramClass<ParameterSymbol, ValueSymbol>(m, "ParameterSymbol")
         .def_prop_ro("value", [](const ParameterSymbol& self) { return self.getValue(); })
         .def_prop_ro("isOverridden", &ParameterSymbol::isOverridden)
-        .def_prop_ro("isFromHierarchyOverride", &ParameterSymbol::isFromHierarchyOverride);
+        .def_prop_ro("isFromHierarchyOverride", &ParameterSymbol::isFromHierarchyOverride)
+        .def_prop_ro("defaultValue", &ParameterSymbol::getDefaultValue);
 
     paramClass<TypeParameterSymbol, Symbol>(m, "TypeParameterSymbol")
         .def_prop_ro("targetType", [](const TypeParameterSymbol& self) { return &self.targetType; })
         .def_prop_ro("typeAlias",
                      [](const TypeParameterSymbol& self) { return &self.getTypeAlias(); })
-        .def_prop_ro("isOverridden", &TypeParameterSymbol::isOverridden);
+        .def_prop_ro("isOverridden", &TypeParameterSymbol::isOverridden)
+        .def_prop_ro("defaultType", &TypeParameterSymbol::getDefaultType);
 
     nb::class_<DefParamSymbol, Symbol>(m, "DefParamSymbol")
         .def_prop_ro("target", [](const DefParamSymbol& self) { return self.getTarget(); })

@@ -67,6 +67,14 @@ public:
     bool isImplicitString(SourceRange referencingRange) const;
     bool isOverridden() const;
 
+    /// Gets the default value the parameter's declaration states, bound in the
+    /// parameter's own scope, or nullptr if the declaration states none. Where
+    /// the parameter is not overridden this is its initializer. Where it is, the
+    /// default is bound each time it is asked for and nothing the binding finds
+    /// is reported, since it may rely on other parameters that were overridden
+    /// in conflicting ways. Only valid once the compilation is elaborated.
+    const Expression* getDefaultValue() const;
+
     bool isFromConfig() const { return isFromConf; }
     void setIsFromConfig(bool newIsFromConf) { isFromConf = newIsFromConf; }
 
@@ -111,6 +119,14 @@ public:
     void setTypeSyntax(const syntax::SyntaxNode& syntax);
     bool isOverridden() const;
     void checkTypeRestriction() const;
+
+    /// Gets the default type the parameter's declaration states, bound in the
+    /// parameter's own scope, or nullptr if the declaration states none. Where
+    /// the parameter is not overridden this is its type. Where it is, the
+    /// default is bound each time it is asked for and nothing the binding finds
+    /// is reported, since it may rely on other parameters that were overridden
+    /// in conflicting ways. Only valid once the compilation is elaborated.
+    const Type* getDefaultType() const;
 
     void serializeTo(ASTSerializer& serializer) const;
 

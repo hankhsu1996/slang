@@ -187,6 +187,46 @@ bool ParameterSymbol::isOverridden() const {
     return getDeclaredType()->getFlags().has(DeclaredTypeFlags::InitializerOverridden);
 }
 
+const Expression* ParameterSymbol::getDefaultValue() const {
+    if (!isOverridden())
+        return getInitializer();
+
+    auto declarator = defaultValSyntax ? defaultValSyntax->as_if<DeclaratorSyntax>() : nullptr;
+    if (!declarator || !declarator->initializer)
+        return nullptr;
+
+    auto scope = getParentScope();
+    SLANG_ASSERT(scope);
+
+    // Every declaration has already reported its own errors by the time the
+    // compilation is elaborated, so whatever binding this unused default finds
+    // is about text that isn't used.
+    auto& comp = scope->getCompilation();
+    SLANG_ASSERT(comp.isElaborated());
+    auto prevDisabled = std::exchange(comp.diagsDisabled, true);
+    auto guard = ScopeGuard([&] { comp.diagsDisabled = prevDisabled; });
+
+    auto& initializer = *declarator->initializer;
+
+    ASTContext context(*scope, LookupLocation::before(*this), ASTFlags::StaticInitializer);
+    auto loc = initializer.equals.location();
+    SourceRange range{loc, loc + 1};
+
+    // Bind the default the way the declared type binds an initializer, so a
+    // type taken from the value is taken from the default's, not from the
+    // overriding value [6.20.2].
+    auto typeSyntax = getDeclaredType()->getTypeSyntax();
+    if (typeSyntax && typeSyntax->kind == SyntaxKind::ImplicitType &&
+        declarator->dimensions.empty()) {
+        return std::get<0>(Expression::bindImplicitParam(*typeSyntax, *initializer.expr, range,
+                                                         context, context,
+                                                         ASTFlags::AllowUnboundedLiteral));
+    }
+
+    return &Expression::bindRValue(getType(), *initializer.expr, range, context,
+                                   ASTFlags::AllowUnboundedLiteral);
+}
+
 void ParameterSymbol::setValue(Compilation& compilation, ConstantValue newValue,
                                bool newNeedsCoercion) {
     value = compilation.allocConstant(std::move(newValue));
@@ -278,6 +318,29 @@ void TypeParameterSymbol::checkTypeRestriction() const {
 
 bool TypeParameterSymbol::isOverridden() const {
     return getDeclaredType()->getFlags().has(DeclaredTypeFlags::TypeOverridden);
+}
+
+const Type* TypeParameterSymbol::getDefaultType() const {
+    if (!isOverridden())
+        return &targetType.getType();
+
+    auto typeSyntax = defaultValSyntax ? defaultValSyntax->as_if<DataTypeSyntax>() : nullptr;
+    if (!typeSyntax)
+        return nullptr;
+
+    auto scope = getParentScope();
+    SLANG_ASSERT(scope);
+
+    // Every declaration has already reported its own errors by the time the
+    // compilation is elaborated, so whatever binding this unused default finds
+    // is about text that isn't used.
+    auto& comp = scope->getCompilation();
+    SLANG_ASSERT(comp.isElaborated());
+    auto prevDisabled = std::exchange(comp.diagsDisabled, true);
+    auto guard = ScopeGuard([&] { comp.diagsDisabled = prevDisabled; });
+
+    ASTContext context(*scope, LookupLocation::before(*this));
+    return &comp.getType(*typeSyntax, context);
 }
 
 void TypeParameterSymbol::serializeTo(ASTSerializer& serializer) const {
