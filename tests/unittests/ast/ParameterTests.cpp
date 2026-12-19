@@ -2099,3 +2099,55 @@ endmodule
     CHECK(t.getValue().integer() == 5);
     CHECK(defaultOf(t) == 0);
 }
+
+TEST_CASE("Parameter assignment style") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int A = 1, parameter type T = logic, parameter B = 2)();
+    localparam int L = A;
+endmodule
+
+module top;
+    m #(5, int) a();
+    m #(.B(3), .T(byte)) b();
+    m c();
+    m d();
+    defparam d.B = 7;
+    m #(.A(), .B(4)) e();
+    m #(.A(6)) f[2]();
+    m #(.B(8)) g();
+    defparam g.B = 9;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto style = [&](std::string_view instance, std::string_view name) {
+        auto& symbol = *root.lookupName<InstanceSymbol>(instance).body.find(name);
+        if (symbol.kind == SymbolKind::TypeParameter)
+            return symbol.as<TypeParameterSymbol>().getAssignmentStyle();
+        return symbol.as<ParameterSymbol>().getAssignmentStyle();
+    };
+
+    using enum ParameterAssignmentStyle;
+    CHECK(style("top.a", "A") == Ordered);
+    CHECK(style("top.a", "T") == Ordered);
+    CHECK(style("top.a", "B") == None);
+    CHECK(style("top.b", "A") == None);
+    CHECK(style("top.b", "T") == Named);
+    CHECK(style("top.b", "B") == Named);
+    CHECK(style("top.c", "A") == None);
+    CHECK(style("top.c", "T") == None);
+
+    // A defparam is not a parameter value assignment, and one that also sets a
+    // parameter leaves the assignment as written. A named assignment with no
+    // expression leaves the parameter to its default.
+    CHECK(style("top.d", "B") == None);
+    CHECK(style("top.g", "B") == Named);
+    CHECK(style("top.e", "A") == None);
+    CHECK(style("top.e", "B") == Named);
+    CHECK(style("top.f[1]", "A") == Named);
+    CHECK(style("top.f[1]", "L") == None);
+}

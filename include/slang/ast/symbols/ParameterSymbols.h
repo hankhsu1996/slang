@@ -25,6 +25,13 @@ public:
     bool isPortParam() const { return isPort; }
     bool isBodyParam() const { return !isPortParam(); }
 
+    /// Gets how the parameter value assignment of the parameter's instantiation
+    /// assigns it: not at all, in an ordered list, or by naming it [23.10.2].
+    /// A configuration rule's assignment takes the place of the instantiation's;
+    /// a defparam is not a parameter value assignment and leaves this as written.
+    ParameterAssignmentStyle getAssignmentStyle() const { return assignmentStyle; }
+    void setAssignmentStyle(ParameterAssignmentStyle style) { assignmentStyle = style; }
+
     void checkDefaultExpression() const;
 
     static void fromLocalSyntax(const Scope& scope,
@@ -41,6 +48,7 @@ protected:
 private:
     bool isLocal = false;
     bool isPort = false;
+    ParameterAssignmentStyle assignmentStyle = ParameterAssignmentStyle::None;
 };
 
 /// Represents a parameter value.

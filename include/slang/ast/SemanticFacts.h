@@ -98,6 +98,10 @@ SLANG_ENUM(CaseStatementCondition, CASE_CONDITION)
 SLANG_ENUM(RangeSelectionKind, RANGE)
 #undef RANGE
 
+#define PAS(x) x(None) x(Ordered) x(Named)
+SLANG_ENUM(ParameterAssignmentStyle, PAS)
+#undef PAS
+
 /// A set of flags that control how assignments are checked.
 enum class SLANG_EXPORT AssignFlags : uint8_t {
     /// No special assignment behavior specified.

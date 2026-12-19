@@ -40,6 +40,7 @@ void registerSymbols(nb::module_& m) {
     EXPOSE_ENUM(m, SymbolKind);
     EXPOSE_ENUM(m, PulseStyleKind);
     EXPOSE_ENUM(m, SystemTimingCheckKind);
+    EXPOSE_ENUM(m, ParameterAssignmentStyle);
 
     nb::enum_<LookupFlags>(m, "LookupFlags", nb::is_arithmetic(), nb::is_flag())
         .value("None_", LookupFlags::None)
@@ -277,7 +278,8 @@ void registerSymbols(nb::module_& m) {
     nb::class_<ParameterSymbolBase>(m, "ParameterSymbolBase")
         .def_prop_ro("isLocalParam", &ParameterSymbolBase::isLocalParam)
         .def_prop_ro("isPortParam", &ParameterSymbolBase::isPortParam)
-        .def_prop_ro("isBodyParam", &ParameterSymbolBase::isBodyParam);
+        .def_prop_ro("isBodyParam", &ParameterSymbolBase::isBodyParam)
+        .def_prop_ro("assignmentStyle", &ParameterSymbolBase::getAssignmentStyle);
 
     paramClass<ParameterSymbol, ValueSymbol>(m, "ParameterSymbol")
         .def_prop_ro("value", [](const ParameterSymbol& self) { return self.getValue(); })

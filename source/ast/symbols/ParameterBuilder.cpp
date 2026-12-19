@@ -78,7 +78,8 @@ void ParameterBuilder::setAssignments(const ParameterValueAssignmentSyntax& synt
             if (param.isLocalParam)
                 continue;
 
-            assignments[param.name] = {orderedParams[orderedIndex++]->expr, isFromConfig};
+            assignments[param.name] = {orderedParams[orderedIndex++]->expr, isFromConfig,
+                                       ParameterAssignmentStyle::Ordered};
         }
 
         // Make sure there aren't extra param assignments for non-existent params.
@@ -109,7 +110,10 @@ void ParameterBuilder::setAssignments(const ParameterValueAssignmentSyntax& synt
                 continue;
             }
 
-            assignments[param.name] = {arg->expr, isFromConfig};
+            // An assignment with no expression leaves the parameter its default [23.10.2.2].
+            assignments[param.name] = {arg->expr, isFromConfig,
+                                       arg->expr ? ParameterAssignmentStyle::Named
+                                                 : ParameterAssignmentStyle::None};
         }
 
         for (auto& pair : namedParams) {
@@ -169,8 +173,9 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
     auto& comp = scope.getCompilation();
     const ExpressionSyntax* newInitializer = nullptr;
     bool isFromConfig = false;
+    auto assignmentStyle = ParameterAssignmentStyle::None;
     if (auto it = assignments.find(decl.name); it != assignments.end())
-        std::tie(newInitializer, isFromConfig) = it->second;
+        std::tie(newInitializer, isFromConfig, assignmentStyle) = it->second;
 
     const ParameterAssignment* resolved = nullptr;
     if (auto it = resolvedAssignments.find(decl.name); it != resolvedAssignments.end())
@@ -185,6 +190,7 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
                                                        decl.isLocalParam, decl.isPortParam,
                                                        typeRestriction);
         param->setAttributes(scope, decl.attributes);
+        param->setAssignmentStyle(assignmentStyle);
 
         if (decl.hasSyntax) {
             handlePreviewNodes(*decl.typeSyntax);
@@ -262,6 +268,7 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
         auto param = comp.emplace<ParameterSymbol>(decl.name, decl.location, decl.isLocalParam,
                                                    decl.isPortParam);
         param->setAttributes(scope, decl.attributes);
+        param->setAssignmentStyle(assignmentStyle);
 
         if (decl.hasSyntax) {
             param->defaultValSyntax = decl.valueDecl;

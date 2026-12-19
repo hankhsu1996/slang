@@ -717,6 +717,18 @@ endconfig
     CHECK(getParam("top6.a1.D").integer() == 512);
     CHECK(getParam("test.t.a1.W").integer() == 16);
     CHECK(getParam("test.t.a2.W").integer() == 48);
+
+    // A config rule's assignment takes the place of the instance's own, and one
+    // that clears it leaves the parameter assigned by neither.
+    auto getStyle = [&](std::string_view name) {
+        return compilation.getRoot().lookupName<ParameterSymbol>(name).getAssignmentStyle();
+    };
+
+    CHECK(getStyle("top4.a1.W") == ParameterAssignmentStyle::Named);
+    CHECK(getStyle("top4.a3.W") == ParameterAssignmentStyle::None);
+    CHECK(getStyle("top5.a1.ID") == ParameterAssignmentStyle::Named);
+    CHECK(getStyle("top5.a1.W") == ParameterAssignmentStyle::None);
+    CHECK(getStyle("top6.a1.W") == ParameterAssignmentStyle::None);
 }
 
 TEST_CASE("Config cell overrides with param assignments") {

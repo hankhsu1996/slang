@@ -1460,6 +1460,10 @@ endmodule
         CHECK(diagCodes(*c).empty());
         CHECK(paramValue(*c, "my_if", "MY_PARAM") == 2);
         CHECK(diagCodes(*compile(src, false)) == std::vector{diag::TopModuleIfacePort});
+
+        // The value comes from the assert, not from a parameter value assignment.
+        auto& param = connectedIface(*c, "my_if").body.find("MY_PARAM")->as<ParameterSymbol>();
+        CHECK(param.getAssignmentStyle() == ParameterAssignmentStyle::None);
     }
 
     SECTION("constant on the left") {

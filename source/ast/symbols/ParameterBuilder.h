@@ -37,7 +37,7 @@ public:
     void setAssignments(std::span<const ParameterAssignment> assignments);
 
     void addAssignment(std::string_view name, const syntax::ExpressionSyntax& syntax) {
-        assignments.emplace(name, std::make_pair(&syntax, false));
+        assignments.emplace(name, std::make_tuple(&syntax, false, ParameterAssignmentStyle::None));
     }
 
     void setOverrides(const HierarchyOverrideNode* newVal) { overrideNode = newVal; }
@@ -63,7 +63,9 @@ private:
     const Scope& scope;
     std::string_view definitionName;
     std::span<const Decl> parameterDecls;
-    SmallMap<std::string_view, std::pair<const syntax::ExpressionSyntax*, bool>, 8> assignments;
+    SmallMap<std::string_view,
+             std::tuple<const syntax::ExpressionSyntax*, bool, ParameterAssignmentStyle>, 8>
+        assignments;
     SmallMap<std::string_view, const ParameterAssignment*, 8> resolvedAssignments;
     const ASTContext* instanceContext = nullptr;
     const HierarchyOverrideNode* overrideNode = nullptr;
