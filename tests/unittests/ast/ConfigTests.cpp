@@ -6,6 +6,8 @@
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
 #include "slang/ast/symbols/ParameterSymbols.h"
+#include "slang/ast/symbols/VariableSymbols.h"
+#include "slang/ast/types/AllTypes.h"
 #include "slang/driver/Driver.h"
 
 using namespace slang::driver;
@@ -1568,6 +1570,96 @@ endmodule
     REQUIRE(diags.size() == 2);
     CHECK(diags[0].code == diag::UnusedConfigCell);
     CHECK(diags[1].code == diag::BadAssignment);
+}
+
+TEST_CASE("Config library lists replace a library's own list for virtual interface types") {
+    auto common = std::make_unique<SourceLibrary>("common", 1);
+
+    auto tree1 = SyntaxTree::fromText(R"(
+module W;
+    I i();
+    virtual I v = i;
+    class C;
+        virtual I cv;
+    endclass
+endmodule
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      common.get());
+    auto tree2 = SyntaxTree::fromText(R"(
+interface I;
+endinterface
+
+module tb;
+    W w();
+endmodule
+
+config cfg;
+    design tb;
+    default liblist common work;
+endconfig
+)");
+    CompilationOptions options;
+    options.topModules.emplace("cfg");
+    options.libraryLiblists["common"] = {"common"};
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree1);
+    compilation.addSyntaxTree(tree2);
+    NO_COMPILATION_ERRORS;
+}
+
+TEST_CASE("Config library list order picks a virtual interface type's definition") {
+    auto common = std::make_unique<SourceLibrary>("common", 1);
+
+    auto tree1 = SyntaxTree::fromText(R"(
+interface I;
+    logic [1:0] a;
+endinterface
+
+module W;
+    I i();
+    virtual I v = i;
+endmodule
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      common.get());
+
+    // The order holds whether or not the library has a list of its own.
+    using Case = std::tuple<std::string_view, std::string_view, bool>;
+    for (auto [liblist, found, ownList] :
+         {Case{"common work", "common", false}, Case{"work common", "work", false},
+          Case{"common work", "common", true}, Case{"work common", "work", true}}) {
+        auto text = fmt::format(R"(
+interface I;
+    logic a;
+endinterface
+
+module tb;
+    W w();
+endmodule
+
+config cfg;
+    design tb;
+    default liblist {};
+endconfig
+)",
+                                liblist);
+        auto tree2 = SyntaxTree::fromText(text);
+
+        CompilationOptions options;
+        options.topModules.emplace("cfg");
+        if (ownList)
+            options.libraryLiblists["common"] = {"common"};
+
+        Compilation compilation(options);
+        compilation.addSyntaxTree(tree1);
+        compilation.addSyntaxTree(tree2);
+        NO_COMPILATION_ERRORS;
+
+        auto& type = compilation.getRoot().lookupName<VariableSymbol>("tb.w.v").getType();
+        CHECK(type.as<VirtualInterfaceType>().iface.getDefinition().sourceLibrary.name == found);
+    }
 }
 
 TEST_CASE("Configs with instance caching") {

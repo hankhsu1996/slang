@@ -1251,8 +1251,8 @@ const Type& VirtualInterfaceType::fromSyntax(const ASTContext& context,
 
     // Config rules choose definitions for instances, and a virtual interface type
     // isn't one, so they don't apply here (or to the instances inside it).
-    auto def = comp.getDefinitionIgnoringConfig(ifaceName, *context.scope, syntax.name.range(),
-                                                diag::UnknownInterface)
+    auto def = comp.getDefinitionIgnoringConfigRules(ifaceName, *context.scope, syntax.name.range(),
+                                                     diag::UnknownInterface)
                    .definition;
 
     if (!def || def->kind != SymbolKind::Definition ||

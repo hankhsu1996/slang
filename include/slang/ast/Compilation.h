@@ -499,14 +499,16 @@ public:
         std::string_view name, const Scope& scope, SourceRange sourceRange, DiagCode code,
         std::span<syntax::AttributeInstanceSyntax* const> attributes = {}) const;
 
-    /// Gets the definition with the given name as if no configuration applied to the scope,
+    /// Gets the definition with the given name as if no config rule applied to the scope,
     /// or nullptr if there is no such definition. This is for references to definitions
     /// that aren't instantiations, such as the interface named by a virtual interface type,
-    /// since config rules only choose definitions for instances.
+    /// since config rules only choose definitions for instances. The library list of a
+    /// configuration that applies to the scope is still the order searched.
     /// If no definition is found an appropriate diagnostic will be issued.
-    DefinitionLookupResult getDefinitionIgnoringConfig(std::string_view name, const Scope& scope,
-                                                       SourceRange sourceRange,
-                                                       DiagCode code) const;
+    DefinitionLookupResult getDefinitionIgnoringConfigRules(std::string_view name,
+                                                            const Scope& scope,
+                                                            SourceRange sourceRange,
+                                                            DiagCode code) const;
 
     /// Gets the definition indicated by the given config rule, or nullptr if it does not exist.
     /// If no definition is found an appropriate diagnostic will be issued.
@@ -966,12 +968,16 @@ private:
     InstanceSideEffects& getOrAddSideEffects(const Symbol& instanceBody);
     void noteCannotCache(const Scope& scope);
     DefinitionLookupResult lookupDefinition(std::string_view name, const Scope& scope,
-                                            const ResolvedConfig* resolvedConfig) const;
+                                            const ResolvedConfig* resolvedConfig,
+                                            bool applyConfigRules = true) const;
     std::pair<DefinitionLookupResult, bool> resolveConfigRule(const Scope& scope,
                                                               const ConfigRule& rule) const;
-    std::pair<DefinitionLookupResult, bool> resolveConfigRules(
-        std::string_view name, const Scope& scope, const ResolvedConfig* parentConfig,
-        const ConfigRule* configRule, const std::vector<Symbol*>& defList) const;
+    std::pair<DefinitionLookupResult, bool> resolveConfigRules(std::string_view name,
+                                                               const Scope& scope,
+                                                               const ResolvedConfig* parentConfig,
+                                                               const ConfigRule* configRule,
+                                                               const std::vector<Symbol*>& defList,
+                                                               bool applyConfigRules = true) const;
     Diagnostic* errorMissingDef(std::string_view name, const Scope& scope, SourceRange sourceRange,
                                 DiagCode code) const;
 

@@ -611,25 +611,31 @@ const CompilationUnitSymbol* Compilation::getCompilationUnit(
     return nullptr;
 }
 
+// Finds the config block, if any, that helps choose definitions named in this scope.
+static const ResolvedConfig* findResolvedConfig(const Scope& scope) {
+    if (auto inst = scope.getContainingInstance(); inst && inst->parentInstance)
+        return inst->parentInstance->resolvedConfig;
+    return nullptr;
+}
+
 Compilation::DefinitionLookupResult Compilation::tryGetDefinition(std::string_view lookupName,
                                                                   const Scope& scope) const {
-    // Try to find a config block for this scope to help choose the right definition.
-    const ResolvedConfig* resolvedConfig = nullptr;
-    if (auto inst = scope.getContainingInstance(); inst && inst->parentInstance)
-        resolvedConfig = inst->parentInstance->resolvedConfig;
-
-    return lookupDefinition(lookupName, scope, resolvedConfig);
+    return lookupDefinition(lookupName, scope, findResolvedConfig(scope));
 }
 
 Compilation::DefinitionLookupResult Compilation::lookupDefinition(
-    std::string_view lookupName, const Scope& scope, const ResolvedConfig* resolvedConfig) const {
+    std::string_view lookupName, const Scope& scope, const ResolvedConfig* resolvedConfig,
+    bool applyConfigRules) const {
     // Always search in the root scope to start. Most definitions are global.
     auto it = definitionMap.find({lookupName, root.get()});
     if (it == definitionMap.end()) {
         // If there's a config it might be able to provide an
         // override for this cell name.
-        if (resolvedConfig)
-            return resolveConfigRules(lookupName, scope, resolvedConfig, nullptr, {}).first;
+        if (resolvedConfig) {
+            return resolveConfigRules(lookupName, scope, resolvedConfig, nullptr, {},
+                                      applyConfigRules)
+                .first;
+        }
         return {};
     }
 
@@ -649,8 +655,11 @@ Compilation::DefinitionLookupResult Compilation::lookupDefinition(
     }
 
     auto& defList = it->second.first;
-    if (resolvedConfig)
-        return resolveConfigRules(lookupName, scope, resolvedConfig, nullptr, defList).first;
+    if (resolvedConfig) {
+        return resolveConfigRules(lookupName, scope, resolvedConfig, nullptr, defList,
+                                  applyConfigRules)
+            .first;
+    }
 
     // If the library we're instantiating from has its own list, only that list is searched.
     if (!libraryLiblists.empty()) {
@@ -703,10 +712,17 @@ Compilation::DefinitionLookupResult Compilation::getDefinition(
     return {};
 }
 
-Compilation::DefinitionLookupResult Compilation::getDefinitionIgnoringConfig(
+Compilation::DefinitionLookupResult Compilation::getDefinitionIgnoringConfigRules(
     std::string_view name, const Scope& scope, SourceRange sourceRange, DiagCode code) const {
-    if (auto result = lookupDefinition(name, scope, nullptr); result.definition)
+    // The config's rules don't apply, but its library list is still the order searched for
+    // every name in its hierarchy [33.4.1.5], so this finds what an instance here would
+    // find without a rule; otherwise an instance and a virtual interface type of the same
+    // name could name different definitions, which [25.9] doesn't allow to be assigned.
+    if (auto result = lookupDefinition(name, scope, findResolvedConfig(scope),
+                                       /* applyConfigRules */ false);
+        result.definition) {
         return result;
+    }
 
     errorMissingDef(name, scope, sourceRange, code);
     return {};
@@ -2349,10 +2365,8 @@ void Compilation::resolveBindTargets(const BindDirectiveSyntax& syntax, const Sc
         // in our parent scope. If there is one, pretend we've created a new
         // config root at the targeted bind instance, so that modules underneath
         // the bound instance get the correct config.
-        if (!resolvedBind.instanceDef.configRoot) {
-            if (auto inst = scope.getContainingInstance(); inst && inst->parentInstance)
-                resolvedBind.resolvedConfig = inst->parentInstance->resolvedConfig;
-        }
+        if (!resolvedBind.instanceDef.configRoot)
+            resolvedBind.resolvedConfig = findResolvedConfig(scope);
     }
 }
 
@@ -2622,7 +2636,7 @@ std::pair<Compilation::DefinitionLookupResult, bool> Compilation::resolveConfigR
 
 std::pair<Compilation::DefinitionLookupResult, bool> Compilation::resolveConfigRules(
     std::string_view lookupName, const Scope& scope, const ResolvedConfig* parentConfig,
-    const ConfigRule* rule, const std::vector<Symbol*>& defList) const {
+    const ConfigRule* rule, const std::vector<Symbol*>& defList, bool applyConfigRules) const {
 
     const ConfigBlockSymbol::CellOverride* cellOverride = nullptr;
     std::span<const SourceLibrary* const> liblist;
@@ -2632,7 +2646,8 @@ std::pair<Compilation::DefinitionLookupResult, bool> Compilation::resolveConfigR
 
         auto& conf = parentConfig->useConfig;
         auto& overrides = conf.getCellOverrides();
-        if (auto overrideIt = overrides.find(lookupName); overrideIt != overrides.end()) {
+        if (auto overrideIt = overrides.find(lookupName);
+            applyConfigRules && overrideIt != overrides.end()) {
             cellOverride = &overrideIt->second;
             rule = cellOverride->defaultRule;
         }
