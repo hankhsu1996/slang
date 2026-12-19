@@ -2049,3 +2049,38 @@ endmodule
     CHECK(style("top.f[1]", "A") == Named);
     CHECK(style("top.f[1]", "L") == None);
 }
+
+TEST_CASE("Parameter value given by a hierarchy override") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter int A = 1, parameter int B = 2)();
+endmodule
+
+module top #(parameter int T = 0);
+    m #(.B(20)) a();
+    m #(.B(20)) b();
+    defparam a.A = 10;
+    defparam a.B = 30;
+endmodule
+)");
+
+    CompilationOptions options;
+    options.paramOverrides.push_back("T=5");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto param = [&](std::string_view path) -> auto& {
+        return root.lookupName<ParameterSymbol>(path);
+    };
+
+    // A defparam gives the value, over the instantiation's own where it has one.
+    CHECK(param("top.a.A").isFromHierarchyOverride());
+    CHECK(param("top.a.B").isFromHierarchyOverride());
+    CHECK_FALSE(param("top.b.A").isFromHierarchyOverride());
+    CHECK_FALSE(param("top.b.B").isFromHierarchyOverride());
+
+    // So does a command-line override of a top-level parameter.
+    CHECK(param("top.T").isFromHierarchyOverride());
+}

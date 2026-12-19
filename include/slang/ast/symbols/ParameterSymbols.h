@@ -70,6 +70,11 @@ public:
     bool isFromConfig() const { return isFromConf; }
     void setIsFromConfig(bool newIsFromConf) { isFromConf = newIsFromConf; }
 
+    /// True if the value was given by a defparam or a command-line override,
+    /// which take precedence over the instantiation's own assignment [23.10].
+    bool isFromHierarchyOverride() const { return isFromHierOverride; }
+    void setIsFromHierarchyOverride(bool set) { isFromHierOverride = set; }
+
     bool isFromGenvar() const { return isFromGv; }
     void setIsFromGenvar(bool newIsFromGenvar) { isFromGv = newIsFromGenvar; }
 
@@ -83,6 +88,7 @@ private:
     mutable bool needsCoercion = false;
     mutable bool evaluating = false;
     bool isFromConf = false;
+    bool isFromHierOverride = false;
     bool isFromGv = false;
 };
 
