@@ -509,6 +509,16 @@ bool DeclaredType::isBindingInitializer() const {
     return initializer == BindingInitializer;
 }
 
+bool DeclaredType::isInferred() const {
+    // Unpacked dimensions take the type from the syntax, or reject it [6.20.2].
+    if (hasLink || dimensions || !flags.has(DeclaredTypeFlags::InferImplicit))
+        return false;
+
+    auto syntax = typeOrLink.typeSyntax;
+    return syntax && syntax->kind == SyntaxKind::ImplicitType &&
+           syntax->as<ImplicitTypeSyntax>().dimensions.empty();
+}
+
 void DeclaredType::setFromDeclarator(const DeclaratorSyntax& decl) {
     if (!decl.dimensions.empty())
         setDimensionSyntax(decl.dimensions);

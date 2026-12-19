@@ -199,6 +199,11 @@ public:
     /// This is used to detect cycles in the the type resolution process.
     bool isEvaluating() const { return evaluating; }
 
+    /// Returns true if the type is taken from the initializer, because the
+    /// declaration states neither a data type nor a range, so the range is
+    /// that of the value [6.20.2]. A signing alone states no range.
+    bool isInferred() const;
+
     /// Returns true if the initializer is in the process of being bound.
     /// This is used to detect cycles through the initializer of a symbol
     /// whose value is computed from it.

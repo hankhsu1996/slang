@@ -2270,3 +2270,45 @@ endmodule
     // So does a command-line override of a top-level parameter.
     CHECK(param("top.T").isFromHierarchyOverride());
 }
+
+TEST_CASE("Declared type inferred from the initializer") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter U = 1)();
+endmodule
+
+module top;
+    parameter U = 12;
+    parameter signed S = -2;
+    parameter [3:0] R = 9;
+    parameter int I = 3;
+    parameter signed P [2] = '{0, 0};
+    for (genvar i = 0; i < 1; i++) begin : g
+    end
+    m #(.U(8'd3)) a();
+    m b();
+    defparam b.U = 4'd3;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& root = compilation.getRoot();
+    auto inferred = [&](std::string_view path) {
+        return root.lookupName<ParameterSymbol>(path).getDeclaredType()->isInferred();
+    };
+
+    // Neither a data type nor a range, or a signing alone: the range is the value's,
+    // whichever text gave the value.
+    CHECK(inferred("top.U"));
+    CHECK(inferred("top.S"));
+    CHECK(inferred("top.a.U"));
+    CHECK(inferred("top.b.U"));
+
+    // A range, a data type, unpacked dimensions or a loop index: the type is stated.
+    CHECK_FALSE(inferred("top.R"));
+    CHECK_FALSE(inferred("top.I"));
+    CHECK_FALSE(inferred("top.P"));
+    CHECK_FALSE(inferred("top.g[0].i"));
+}
