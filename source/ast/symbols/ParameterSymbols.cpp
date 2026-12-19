@@ -106,6 +106,7 @@ void ParameterSymbol::fromSyntax(const Scope& scope, const ParameterDeclarationS
         auto loc = decl->name.location();
         auto param = scope.getCompilation().emplace<ParameterSymbol>(decl->name.valueText(), loc,
                                                                      isLocal, isPort);
+        param->defaultValSyntax = decl;
         param->setDeclaredType(*syntax.type);
         param->setFromDeclarator(*decl);
 
@@ -184,7 +185,10 @@ bool ParameterSymbol::isImplicitString(SourceRange referencingRange) const {
 }
 
 bool ParameterSymbol::isOverridden() const {
-    return getDeclaredType()->getFlags().has(DeclaredTypeFlags::InitializerOverridden);
+    // A command-line value replaces the initializer but is still looked up where
+    // the declaration stands, so it doesn't mark the initializer as overridden.
+    return isFromCmdLine ||
+           getDeclaredType()->getFlags().has(DeclaredTypeFlags::InitializerOverridden);
 }
 
 const Expression* ParameterSymbol::getDefaultValue() const {

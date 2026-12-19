@@ -316,6 +316,9 @@ const ParameterSymbolBase& ParameterBuilder::createParam(
                     return *param;
                 }
 
+                // Only a command-line override comes as an expression tree.
+                param->setIsFromCommandLine(true);
+
                 // Fall through to the logic below that will evaluate the initializer.
                 newInitializer = it->second.expr;
                 param->setInitializerSyntax(*newInitializer,

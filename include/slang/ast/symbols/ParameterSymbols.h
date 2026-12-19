@@ -83,6 +83,9 @@ public:
     bool isFromHierarchyOverride() const { return isFromHierOverride; }
     void setIsFromHierarchyOverride(bool set) { isFromHierOverride = set; }
 
+    bool isFromCommandLine() const { return isFromCmdLine; }
+    void setIsFromCommandLine(bool newIsFromCmdLine) { isFromCmdLine = newIsFromCmdLine; }
+
     bool isFromGenvar() const { return isFromGv; }
     void setIsFromGenvar(bool newIsFromGenvar) { isFromGv = newIsFromGenvar; }
 
@@ -97,6 +100,7 @@ private:
     mutable bool evaluating = false;
     bool isFromConf = false;
     bool isFromHierOverride = false;
+    bool isFromCmdLine = false;
     bool isFromGv = false;
 };
 

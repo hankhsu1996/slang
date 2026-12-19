@@ -519,6 +519,29 @@ endclass
     CHECK(diags[4].code == diag::UndeclaredIdentifier);
 }
 
+TEST_CASE("Param defaults overridden from the command line or by defparam are still checked") {
+    auto tree = SyntaxTree::fromText(R"(
+module m #(parameter Q = bar)();
+endmodule
+
+module top #(parameter int P = foo);
+    m a();
+    defparam a.Q = 1;
+endmodule
+)");
+
+    CompilationOptions options;
+    options.paramOverrides.push_back("P=1");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].code == diag::UndeclaredIdentifier);
+    CHECK(diags[1].code == diag::UndeclaredIdentifier);
+}
+
 TEST_CASE("Inferred parameter type with range specification -- assignment-like context") {
     auto tree = SyntaxTree::fromText(R"(
 localparam [1:0][7:0] VALUES_0 = '{1, 2};
