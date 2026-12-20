@@ -64,7 +64,7 @@ enum class SLANG_EXPORT InstanceFlags : uint8_t {
     Virtual = 1 << 4,
 
     /// Flags that prevent caching of this instance in the elaboration cache.
-    PreventsCaching = Uninstantiated | FromBind | ParentFromBind
+    PreventsCaching = Uninstantiated
 };
 SLANG_BITMASK(InstanceFlags, Virtual)
 

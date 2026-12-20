@@ -26,6 +26,10 @@ InstanceCacheKey::InstanceCacheKey(const InstanceSymbol& symbol, bool& valid,
     size_t h = 0;
     hash_combine(h, &symbol.getDefinition());
 
+    // A body inside a bound hierarchy refuses a bind or defparam that the
+    // same body elsewhere accepts, so the two don't elaborate alike.
+    hash_combine(h, symbol.body.flags.has(InstanceFlags::ParentFromBind));
+
     // Localparams are left out. Their values follow from the other parameters,
     // and resolving one here could need this very instance, such as a
     // localparam naming a virtual interface of the interface that declares it.
@@ -77,6 +81,8 @@ InstanceCacheKey::InstanceCacheKey(const InstanceSymbol& symbol, bool& valid,
 bool InstanceCacheKey::operator==(const InstanceCacheKey& other) const {
     if (savedHash != other.savedHash ||
         &symbol->getDefinition() != &other.symbol->getDefinition() ||
+        symbol->body.flags.has(InstanceFlags::ParentFromBind) !=
+            other.symbol->body.flags.has(InstanceFlags::ParentFromBind) ||
         ifaceKeys.size() != other.ifaceKeys.size()) {
         return false;
     }

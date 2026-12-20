@@ -25,6 +25,14 @@ static const SyntaxNode* constructOf(const GenerateBlockSymbol& block) {
     return p;
 }
 
+// The body an instance's members were elaborated in: its own, or the one an
+// identical earlier instance elaborated.
+static const InstanceBodySymbol& elaboratedBody(const InstanceSymbol& inst) {
+    if (auto body = inst.getCanonicalBody())
+        return *body;
+    return inst.body;
+}
+
 TEST_CASE("Finding top level") {
     auto file1 = SyntaxTree::fromText(
         "module A; endmodule\nmodule B; A a(); endmodule\nmodule C; endmodule");
@@ -1924,6 +1932,76 @@ endmodule
     auto& diags = compilation.getAllDiagnostics();
     REQUIRE(diags.size() == 1);
     CHECK(diags[0].code == diag::BindUnderBind);
+}
+
+TEST_CASE("Bound instances share a body by their parameters") {
+    auto tree = SyntaxTree::fromText(R"(
+module probe #(parameter int W = 8) (input logic [W-1:0] x);
+    logic [W-1:0] seen;
+endmodule
+
+module leaf;
+    logic [7:0] a, b;
+    logic [3:0] c, d;
+    probe #(4) own(.x(d));
+endmodule
+
+module top;
+    leaf l();
+endmodule
+
+bind leaf probe p1(.x(a));
+bind leaf probe p2(.x(b));
+bind leaf probe #(4) p3(.x(c));
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    // Two bound instances with the same parameters elaborate alike. A bound
+    // instance and an ordinary one do not, since only the ordinary one may
+    // have a bind beneath it.
+    auto& root = compilation.getRoot();
+    auto& p1 = elaboratedBody(root.lookupName<InstanceSymbol>("top.l.p1"));
+    auto& p2 = elaboratedBody(root.lookupName<InstanceSymbol>("top.l.p2"));
+    auto& p3 = elaboratedBody(root.lookupName<InstanceSymbol>("top.l.p3"));
+    auto& own = elaboratedBody(root.lookupName<InstanceSymbol>("top.l.own"));
+    CHECK(&p1 == &p2);
+    CHECK(&p1 != &p3);
+    CHECK(&p3 != &own);
+}
+
+TEST_CASE("Bind underneath a bound instance with an ordinary twin") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+endmodule
+
+module n;
+    m m1();
+endmodule
+
+module o;
+endmodule
+
+module top;
+    n plain();
+    bind top n bound();
+endmodule
+
+bind m o o1();
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 1);
+    CHECK(diags[0].code == diag::BindUnderBind);
+
+    auto& root = compilation.getRoot();
+    CHECK(&elaboratedBody(root.lookupName<InstanceSymbol>("top.plain")) !=
+          &elaboratedBody(root.lookupName<InstanceSymbol>("top.bound")));
 }
 
 TEST_CASE("More bind examples") {
