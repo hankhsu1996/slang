@@ -8,6 +8,7 @@
 
 #include "slang/text/Glob.h"
 #include "slang/text/SourceManager.h"
+#include "slang/util/OS.h"
 #include "slang/util/String.h"
 
 std::string getTestInclude() {
@@ -177,6 +178,64 @@ TEST_CASE("File glob infinite recursion") {
     globAndCheck({}, "sandbox/...", GlobMode::Files, GlobRank::Directory, {}, {"file1.txt"});
 
     fs::remove_all("sandbox", ec);
+}
+
+TEST_CASE("Observed inputs") {
+    struct Recorder {
+        std::vector<std::string>& inputs;
+
+        void operator()(const OS::FileContentRead& read) const {
+            inputs.push_back("read " + getU8Str(read.path.filename()) + " " +
+                             (read.error ? "missing" : std::to_string(read.contents.size())));
+        }
+        void operator()(const OS::PathResolution& resolution) const {
+            inputs.push_back("resolve " + getU8Str(resolution.requested.filename()) + " " +
+                             getU8Str(resolution.resolved.filename()));
+        }
+        void operator()(const OS::PatternExpansion& expansion) const {
+            std::string text = "glob " + std::string(expansion.pattern);
+            for (auto& match : expansion.matches)
+                text += " " + getU8Str(match.filename());
+            inputs.push_back(std::move(text));
+        }
+        void operator()(const OS::EnvironmentRead& read) const {
+            inputs.push_back("env " + std::string(read.name) + " " +
+                             std::string(read.value.value_or("unset")));
+        }
+    };
+
+    auto testDir = findTestDir();
+    std::vector<std::string> inputs;
+    auto guard = OS::captureInputs(
+        [&](const OS::ObservedInput& input) { std::visit(Recorder{inputs}, input); });
+
+    // A header found, and then one searched for and not found: the miss is
+    // an input too, since creating the file later changes the result.
+    SourceManager manager;
+    auto buffer = manager.readHeader(testDir + "/nested/file.svh", SourceLocation(), nullptr, false,
+                                     {});
+    REQUIRE(buffer);
+    CHECK(!manager.readHeader("missing.svh", SourceLocation(buffer->id, 0), nullptr, false, {}));
+
+    // A pattern names the variables it expands, and its matches.
+    putenv((char*)"SLANG_OBSERVED_SUFFIX=st2.sv");
+    SmallVector<fs::path> results;
+    std::error_code ec;
+    svGlob(testDir, "*${SLANG_OBSERVED_SUFFIX}", GlobMode::Files, results,
+           /* expandEnvVars */ true, ec);
+
+    CHECK(OS::getEnv("SLANG_OBSERVED_UNSET").empty());
+
+    std::vector<std::string> expected = {
+        "resolve file.svh file.svh",
+        "read file.svh " + std::to_string(fs::file_size(testDir + "/nested/file.svh")),
+        "resolve missing.svh missing.svh",
+        "read missing.svh missing",
+        "env SLANG_OBSERVED_SUFFIX st2.sv",
+        "glob *${SLANG_OBSERVED_SUFFIX} test2.sv",
+        "env SLANG_OBSERVED_UNSET unset",
+    };
+    CHECK(inputs == expected);
 }
 
 TEST_CASE("In-memory glob matching") {

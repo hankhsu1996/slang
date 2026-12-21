@@ -17,6 +17,7 @@
 #include "slang/diagnostics/WaiverManager.h"
 #include "slang/text/Glob.h"
 #include "slang/text/SourceManager.h"
+#include "slang/util/OS.h"
 #include "slang/util/SmallMap.h"
 
 namespace fs = std::filesystem;
@@ -150,7 +151,7 @@ std::error_code DiagnosticEngine::addIgnorePaths(std::string_view pattern) {
         return ec;
     }
 
-    auto p = fs::weakly_canonical(pattern, ec);
+    auto p = OS::weaklyCanonical(pattern, ec);
     if (!ec)
         ignoreWarnPatterns.emplace_back(std::move(p));
 
@@ -164,7 +165,7 @@ std::error_code DiagnosticEngine::addIgnoreMacroPaths(std::string_view pattern) 
         return ec;
     }
 
-    auto p = fs::weakly_canonical(pattern, ec);
+    auto p = OS::weaklyCanonical(pattern, ec);
     if (!ec)
         ignoreMacroWarnPatterns.emplace_back(std::move(p));
 

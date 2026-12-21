@@ -827,7 +827,7 @@ void CommandLine::Option::set(std::string_view name, std::string_view value, boo
         !value.starts_with("..."sv)) {
 
         std::error_code ec;
-        fs::path path = fs::weakly_canonical(value, ec);
+        fs::path path = OS::weaklyCanonical(value, ec);
         if (!ec) {
             pathMem = getU8Str(path);
             value = pathMem;

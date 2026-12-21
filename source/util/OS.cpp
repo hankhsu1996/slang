@@ -95,7 +95,7 @@ bool OS::fileSupportsColors(FILE* file) {
     return fileSupportsColors(_fileno(file));
 }
 
-std::error_code OS::readFile(const fs::path& path, SmallVector<char>& buffer) {
+static std::error_code readFileContents(const fs::path& path, SmallVector<char>& buffer) {
     HANDLE handle;
     auto& pathStr = path.native();
     const bool isStdin = pathStr == L"-";
@@ -210,7 +210,7 @@ bool OS::fileSupportsColors(FILE* file) {
     return fileSupportsColors(fileno(file));
 }
 
-std::error_code OS::readFile(const fs::path& path, SmallVector<char>& buffer) {
+static std::error_code readFileContents(const fs::path& path, SmallVector<char>& buffer) {
     int fd;
     auto& pathStr = path.native();
     const bool isStdin = pathStr == "-";
@@ -297,6 +297,25 @@ std::error_code OS::readFile(const fs::path& path, SmallVector<char>& buffer) {
 
 #endif
 
+std::error_code OS::readFile(const fs::path& path, SmallVector<char>& buffer) {
+    auto ec = readFileContents(path, buffer);
+    if (inputCallback) {
+        // The buffer carries a null terminator that is not part of the file.
+        std::string_view contents;
+        if (!ec)
+            contents = std::string_view(buffer.data(), buffer.size() - 1);
+        inputCallback(FileContentRead{path, ec, contents});
+    }
+    return ec;
+}
+
+fs::path OS::weaklyCanonical(const fs::path& path, std::error_code& ec) {
+    auto result = fs::weakly_canonical(path, ec);
+    if (inputCallback)
+        inputCallback(PathResolution{path, result, ec});
+    return result;
+}
+
 void OS::writeFile(const fs::path& path, std::string_view contents) {
     if (path == "-") {
         if (outputCallback) {
@@ -363,6 +382,11 @@ void OS::printException(std::string_view format, std::string_view what) {
 
 std::string OS::getEnv(const std::string& name) {
     char* result = getenv(name.c_str());
+    if (inputCallback) {
+        inputCallback(
+            EnvironmentRead{name, result ? std::optional<std::string_view>(result) : std::nullopt});
+    }
+
     if (result)
         return result;
     else

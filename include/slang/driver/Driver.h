@@ -522,7 +522,7 @@ public:
     /// The returned guard will restore the previous command file when destroyed.
     [[nodiscard]] auto setCurrentCommandFile(std::filesystem::path path) {
         std::error_code ec;
-        auto canonicalPath = std::filesystem::weakly_canonical(path, ec);
+        auto canonicalPath = OS::weaklyCanonical(path, ec);
         if (!ec)
             path = std::move(canonicalPath);
 

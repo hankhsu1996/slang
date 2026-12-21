@@ -9,6 +9,9 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
+#include <span>
+#include <variant>
 
 #include "slang/util/ScopeGuard.h"
 #include "slang/util/SmallVector.h"
@@ -16,6 +19,8 @@
 #include "slang/util/Util.h"
 
 namespace slang {
+
+enum class GlobMode;
 
 /// A collection of various OS-specific utility functions.
 class SLANG_EXPORT OS {
@@ -78,6 +83,62 @@ public:
     static inline std::string capturedStdout;
     static inline std::string capturedStderr;
 
+    /// Resolves @a path the way std::filesystem::weakly_canonical does, reporting
+    /// the resolution as an observed input.
+    static std::filesystem::path weaklyCanonical(const std::filesystem::path& path,
+                                                 std::error_code& ec);
+
+    /// The contents of the file at @a path, or the error that kept it from being read.
+    struct FileContentRead {
+        const std::filesystem::path& path;
+        std::error_code error;
+        std::string_view contents;
+    };
+
+    /// The path that @a requested names once symbolic links and dot segments are
+    /// resolved, or the error that kept it from being resolved.
+    struct PathResolution {
+        const std::filesystem::path& requested;
+        const std::filesystem::path& resolved;
+        std::error_code error;
+    };
+
+    /// The paths that a file name pattern matched, in the order they were found,
+    /// along with the arguments it was expanded with.
+    struct PatternExpansion {
+        const std::filesystem::path& basePath;
+        std::string_view pattern;
+        GlobMode mode;
+        bool expandEnvVars;
+        std::span<const std::filesystem::path> matches;
+        std::error_code error;
+    };
+
+    /// The value of the environment variable @a name, or none if it is not set.
+    struct EnvironmentRead {
+        std::string_view name;
+        std::optional<std::string_view> value;
+    };
+
+    /// Something read from outside the process that can change between runs:
+    /// a file's contents, what a path resolves to, what a file name pattern
+    /// matches, or an environment variable.
+    using ObservedInput =
+        std::variant<FileContentRead, PathResolution, PatternExpansion, EnvironmentRead>;
+
+    /// Passes every observed input to @a callback until the returned guard is
+    /// destroyed. The callback may be invoked from several threads at once.
+    static auto captureInputs(std::function<void(const ObservedInput&)> callback) {
+        inputCallback = std::move(callback);
+        return ScopeGuard([] { inputCallback = {}; });
+    }
+
+    /// Passes @a input to the callback given to captureInputs, if there is one.
+    static void reportInput(const ObservedInput& input) {
+        if (inputCallback)
+            inputCallback(input);
+    }
+
     static int getpid();
 
     /// Returns the peak memory usage of the current process in bytes,
@@ -103,6 +164,7 @@ private:
     static inline bool showColorsStdout = false;
     static inline bool showColorsStderr = false;
     static inline std::function<void(std::string_view, bool)> outputCallback;
+    static inline std::function<void(const ObservedInput&)> inputCallback;
 };
 
 } // namespace slang

@@ -572,7 +572,7 @@ void SourceManager::addMacroPrefixMapping(const fs::path& oldPrefix, std::string
     fs::path prefix = oldPrefix;
     if (!disableProximatePaths) {
         std::error_code ec;
-        prefix = fs::weakly_canonical(oldPrefix, ec);
+        prefix = OS::weaklyCanonical(oldPrefix, ec);
         if (ec)
             prefix = oldPrefix;
     }
@@ -694,7 +694,7 @@ bool SourceManager::isCached(const fs::path& path) const {
     fs::path absPath;
     if (!disableProximatePaths) {
         std::error_code ec;
-        absPath = fs::weakly_canonical(path, ec);
+        absPath = OS::weaklyCanonical(path, ec);
         if (ec)
             return false;
     }
@@ -714,7 +714,7 @@ SourceManager::BufferOrError SourceManager::openCached(const fs::path& fullPath,
     fs::path absPath;
     if (!disableProximatePaths) {
         std::error_code ec;
-        absPath = fs::weakly_canonical(fullPath, ec);
+        absPath = OS::weaklyCanonical(fullPath, ec);
         if (ec)
             return nonstd::make_unexpected(ec);
     }

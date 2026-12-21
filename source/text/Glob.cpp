@@ -199,9 +199,16 @@ SLANG_EXPORT GlobRank svGlob(const fs::path& basePath, std::string_view pattern,
                              SmallVector<fs::path>& results, bool expandEnvVars,
                              std::error_code& ec) {
     ec.clear();
+    const size_t firstResult = results.size();
+    auto reportExpansion = [&] {
+        OS::reportInput(OS::PatternExpansion{basePath, pattern, mode, expandEnvVars,
+                                             std::span(results).subspan(firstResult), ec});
+    };
+
     if (pattern == "-"sv && mode == GlobMode::Files) {
         // This is interpretted as trying to read stdin.
         results.emplace_back("-");
+        reportExpansion();
         return GlobRank::ExactPath;
     }
 
@@ -281,6 +288,7 @@ SLANG_EXPORT GlobRank svGlob(const fs::path& basePath, std::string_view pattern,
         }
     }
 
+    reportExpansion();
     return rank;
 }
 
