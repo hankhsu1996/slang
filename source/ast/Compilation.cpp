@@ -661,11 +661,11 @@ Compilation::DefinitionLookupResult Compilation::lookupDefinition(
             .first;
     }
 
-    // If the library we're instantiating from has its own list, only that list is searched.
+    // If the library whose text names it has its own list, only that list is searched,
+    // whether the name is written in an instance, a package or a compilation unit.
     if (!libraryLiblists.empty()) {
-        if (auto parentDef = scope.asSymbol().getDeclaringDefinition()) {
-            if (auto listIt = libraryLiblists.find(&parentDef->sourceLibrary);
-                listIt != libraryLiblists.end()) {
+        if (auto namingLib = scope.asSymbol().getSourceLibrary()) {
+            if (auto listIt = libraryLiblists.find(namingLib); listIt != libraryLiblists.end()) {
                 for (auto lib : listIt->second) {
                     for (auto def : defList) {
                         if (def->getSourceLibrary() == lib)

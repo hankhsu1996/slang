@@ -3,6 +3,7 @@
 
 #include "Test.h"
 
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
 #include "slang/ast/symbols/ParameterSymbols.h"
@@ -101,6 +102,102 @@ endmodule
     auto& diags = compilation.getAllDiagnostics();
     REQUIRE(diags.size() == 1);
     CHECK(diags[0].code == diag::UnknownModule);
+}
+
+TEST_CASE("A library's own list decides a cell named outside every instance") {
+    auto other = std::make_unique<SourceLibrary>("other", 1);
+    auto base = std::make_unique<SourceLibrary>("base", 2);
+    auto common = std::make_unique<SourceLibrary>("common", 3);
+
+    auto tree1 = SyntaxTree::fromText(R"(
+interface I;
+endinterface
+
+module X;
+endmodule
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      other.get());
+    auto tree2 = SyntaxTree::fromText(R"(
+interface I;
+endinterface
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      base.get());
+    auto tree3 = SyntaxTree::fromText(R"(
+package P;
+    class K;
+        virtual I held;
+    endclass
+    typedef virtual I PVI;
+    function automatic void f(virtual I v);
+    endfunction
+    checker ck;
+        virtual I cv;
+    endchecker
+endpackage
+
+class U;
+    virtual I held;
+endclass
+
+bind W X x();
+
+module W;
+    P::ck c();
+    P::K k = new;
+    U u = new;
+    P::PVI pv;
+endmodule
+)",
+                                      SyntaxTree::getDefaultSourceManager(), "source", "", {},
+                                      common.get());
+    auto tree4 = SyntaxTree::fromText(R"(
+module top;
+    W w();
+endmodule
+)");
+
+    auto ifaceLibrary = [](const Type& type) {
+        return type.getCanonicalType()
+            .as<VirtualInterfaceType>()
+            .iface.getDefinition()
+            .sourceLibrary.name;
+    };
+
+    // A package, the compilation unit and a checker declared in a package belong to no instance,
+    // so a name in them searches the list of the library holding their text.
+    for (bool declaresBase : {true, false}) {
+        CompilationOptions options;
+        options.libraryLiblists["common"] = declaresBase
+                                                ? std::vector<std::string>{"common", "base"}
+                                                : std::vector<std::string>{"common"};
+
+        Compilation compilation(options);
+        compilation.addSyntaxTree(tree1);
+        compilation.addSyntaxTree(tree2);
+        compilation.addSyntaxTree(tree3);
+        compilation.addSyntaxTree(tree4);
+
+        auto& diags = compilation.getAllDiagnostics();
+        auto count = [&](DiagCode code) {
+            return std::ranges::count_if(diags, [&](auto& d) { return d.code == code; });
+        };
+        CHECK(count(diag::UnknownModule) == 1);
+        if (!declaresBase) {
+            CHECK(count(diag::UnknownInterface) == 5);
+            continue;
+        }
+        CHECK(diags.size() == 1);
+
+        auto& root = compilation.getRoot();
+        auto& k = compilation.getPackage("P")->find<ClassType>("K");
+        CHECK(ifaceLibrary(k.find<ClassPropertySymbol>("held").getType()) == "base");
+        CHECK(ifaceLibrary(root.lookupName<VariableSymbol>("top.w.pv").getType()) == "base");
+        auto& u = root.lookupName<VariableSymbol>("top.w.u").getType().getCanonicalType();
+        CHECK(ifaceLibrary(u.as<ClassType>().find<ClassPropertySymbol>("held").getType()) ==
+              "base");
+    }
 }
 
 TEST_CASE("Driver library default ordering") {
