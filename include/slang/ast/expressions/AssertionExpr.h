@@ -218,7 +218,8 @@ public:
 
     static void checkSampledValueExpr(const Expression& expr, const ASTContext& context,
                                       bool isFutureGlobal, DiagCode localVarCode,
-                                      DiagCode matchedCode);
+                                      DiagCode matchedCode,
+                                      std::optional<DiagCode> classMemberCode = {});
 
     /// @brief Casts this expression to the given concrete derived type.
     ///

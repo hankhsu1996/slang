@@ -1504,6 +1504,47 @@ endmodule
     CHECK(diags[4].code == diag::AssertionFuncArg);
 }
 
+TEST_CASE("Past sampled value functions of non-static class members") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    logic clk;
+    global clocking @(posedge clk); endclocking
+
+    class C;
+        bit x;
+        static bit s;
+        bit a[4];
+        function bit f(); return x; endfunction
+        static function bit sf(bit v); return v; endfunction
+
+        task t(output bit r);
+            r = $sampled(x);
+            r = $sampled(f());
+            r = $stable(s, @(posedge clk));
+            r = $past(sf(s), 1, , @(posedge clk));
+            r = $rose(x, @(posedge clk));
+            r = $fell(a[0], @(posedge clk));
+            r = $stable(x | s, @(posedge clk));
+            r = $changed(f(), @(posedge clk));
+            r = $past(x, 1, , @(posedge clk));
+            r = $past(sf(x), 1, , @(posedge clk));
+            r = $past(s, 1, x, @(posedge clk));
+            r = $past_gclk(x);
+            r = $rose_gclk(x);
+        endtask
+    endclass
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 9);
+    for (auto& diag : diags)
+        CHECK(diag.code == diag::SampledValueClassMember);
+}
+
 TEST_CASE("Queue pop methods change their queue") {
     auto tree = SyntaxTree::fromText(R"(
 module m(input logic clk);

@@ -462,11 +462,12 @@ struct SampledValueExprVisitor {
     bool isFutureGlobal;
     DiagCode localVarCode;
     DiagCode matchedCode;
+    std::optional<DiagCode> classMemberCode;
 
     SampledValueExprVisitor(const ASTContext& context, bool isFutureGlobal, DiagCode localVarCode,
-                            DiagCode matchedCode) :
+                            DiagCode matchedCode, std::optional<DiagCode> classMemberCode) :
         context(context), isFutureGlobal(isFutureGlobal), localVarCode(localVarCode),
-        matchedCode(matchedCode) {}
+        matchedCode(matchedCode), classMemberCode(classMemberCode) {}
 
     template<typename T>
     void visit(const T& expr) {
@@ -479,20 +480,38 @@ struct SampledValueExprVisitor {
                              sym->template as<AssertionPortSymbol>().isLocalVar())) {
                             context.addDiag(localVarCode, expr.sourceRange);
                         }
+                        else if (classMemberCode && sym->kind == SymbolKind::ClassProperty &&
+                                 sym->template as<ClassPropertySymbol>().lifetime ==
+                                     VariableLifetime::Automatic) {
+                            context.addDiag(*classMemberCode, expr.sourceRange);
+                        }
                     }
                     break;
                 case ExpressionKind::Call: {
                     auto& call = expr.template as<CallExpression>();
+                    bool isSeqMethod = !call.arguments().empty() &&
+                                       call.arguments()[0]->type->isSequenceType();
                     if (call.isSystemCall()) {
                         auto ksn = call.getKnownSystemName();
-                        if (ksn == KnownSystemName::Matched && !call.arguments().empty() &&
-                            call.arguments()[0]->type->isSequenceType()) {
+                        if (ksn == KnownSystemName::Matched && isSeqMethod)
                             context.addDiag(matchedCode, expr.sourceRange);
-                        }
 
                         if (isFutureGlobal && SemanticFacts::isGlobalFutureSampledValueFunc(ksn))
                             context.addDiag(diag::GlobalSampledValueNested, expr.sourceRange);
                     }
+                    else if (classMemberCode && !call.thisClass()) {
+                        auto& sub = *std::get<0>(call.subroutine);
+                        if (!sub.flags.has(MethodFlags::Static) &&
+                            sub.getParentScope()->asSymbol().kind == SymbolKind::ClassType) {
+                            context.addDiag(*classMemberCode, expr.sourceRange);
+                        }
+                    }
+
+                    // The rules hold for the whole argument expression, so a call's
+                    // own arguments are checked too; a sequence method's argument is
+                    // a sequence, which has rules of its own.
+                    if (!isSeqMethod)
+                        call.visitExprs(*this);
                     break;
                 }
                 default:
@@ -506,8 +525,10 @@ struct SampledValueExprVisitor {
 
 void AssertionExpr::checkSampledValueExpr(const Expression& expr, const ASTContext& context,
                                           bool isFutureGlobal, DiagCode localVarCode,
-                                          DiagCode matchedCode) {
-    SampledValueExprVisitor visitor(context, isFutureGlobal, localVarCode, matchedCode);
+                                          DiagCode matchedCode,
+                                          std::optional<DiagCode> classMemberCode) {
+    SampledValueExprVisitor visitor(context, isFutureGlobal, localVarCode, matchedCode,
+                                    classMemberCode);
     expr.visit(visitor);
 }
 

@@ -298,6 +298,17 @@ static const Expression& bindSampledValueExpr(const ExpressionSyntax& syntax,
                             ASTFlags::AssertionExpr | ASTFlags::AssignmentDisallowed);
 }
 
+// A function that reads a value at another clock tick takes only expressions
+// allowed in assertions [16.9.3], which reference no non-static class property
+// or method [16.6]. A property or method of the object a method runs on is
+// reachable by its bare name, which binding does not catch, so it is checked
+// here; $sampled reads the current value and is not restricted.
+static void checkPastSampledValueExpr(const Expression& arg, const ASTContext& context,
+                                      bool isFutureGlobal = false) {
+    AssertionExpr::checkSampledValueExpr(arg, context, isFutureGlobal, diag::SampledValueLocalVar,
+                                         diag::SampledValueMatched, diag::SampledValueClassMember);
+}
+
 class SampledFunc : public SystemSubroutine {
 public:
     SampledFunc() : SystemSubroutine(KnownSystemName::Sampled, SubroutineKind::Function) {}
@@ -344,8 +355,7 @@ public:
         if (!checkArgCount(context, false, args, range, 1, 2))
             return comp.getErrorType();
 
-        AssertionExpr::checkSampledValueExpr(*args[0], context, false, diag::SampledValueLocalVar,
-                                             diag::SampledValueMatched);
+        checkPastSampledValueExpr(*args[0], context);
 
         if (args.size() == 2 && args[1]->kind != ExpressionKind::ClockingEvent)
             return badArg(context, *args[1]);
@@ -385,11 +395,8 @@ public:
         if (!checkArgCount(context, false, args, range, 1, 4))
             return comp.getErrorType();
 
-        for (size_t i = 0; i < args.size() && i < 3; i++) {
-            AssertionExpr::checkSampledValueExpr(*args[i], context, false,
-                                                 diag::SampledValueLocalVar,
-                                                 diag::SampledValueMatched);
-        }
+        for (size_t i = 0; i < args.size() && i < 3; i++)
+            checkPastSampledValueExpr(*args[i], context);
 
         if (args.size() > 1 && args[1]->kind != ExpressionKind::EmptyArgument) {
             auto numTicks = context.evalInteger(*args[1]);
@@ -442,8 +449,7 @@ public:
             return comp.getErrorType();
         }
 
-        AssertionExpr::checkSampledValueExpr(*args[0], context, isFuture,
-                                             diag::SampledValueLocalVar, diag::SampledValueMatched);
+        checkPastSampledValueExpr(*args[0], context, isFuture);
 
         // $past_gclk and $future_gclk return the sampled value of their
         // argument; the rest are boolean value change functions [16.9.4].
