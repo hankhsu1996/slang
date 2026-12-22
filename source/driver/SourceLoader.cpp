@@ -214,19 +214,21 @@ std::vector<SourceBuffer> SourceLoader::loadSources() {
 SourceBuffer SourceLoader::findBuffer(std::string_view name) const {
     // This file is never part of a library because if
     // it was we would have already loaded it earlier.
-    return findBuffer(name, searchDirectories, searchExtensions, /* library */ nullptr);
+    return findBuffer(name, searchDirectories, searchExtensions, /* library */ nullptr,
+                      [this](const fs::path& path) { return sourceManager.isCached(path); });
 }
 
 SourceBuffer SourceLoader::findBuffer(std::string_view name, std::span<const fs::path> directories,
                                       std::span<const fs::path> extensions,
-                                      const SourceLibrary* library) const {
+                                      const SourceLibrary* library,
+                                      function_ref<bool(const fs::path&)> isLoaded) const {
     for (auto& dir : directories) {
         fs::path path(dir);
         path /= name;
 
         for (auto& ext : extensions) {
             path.replace_extension(ext);
-            if (!sourceManager.isCached(path)) {
+            if (!isLoaded(path)) {
                 auto readResult = sourceManager.readSource(path, library);
                 if (readResult) {
                     return *readResult;
@@ -429,12 +431,28 @@ SourceLoader::SyntaxTreeList SourceLoader::loadAndParseSources(const Bag& option
                 libraryTrees.push_back(tree);
         }
 
+        // A file found here is read into the unit's library unless that library
+        // already reads it, even if another library has read it.
+        auto isLoaded = [&](const fs::path& path) {
+            if (!sourceManager.isCached(path))
+                return false;
+
+            std::error_code ec;
+            for (auto& tree : libraryTrees) {
+                for (auto buffer : tree->getSourceBufferIds()) {
+                    if (fs::equivalent(sourceManager.getFullPath(buffer), path, ec))
+                        return true;
+                }
+            }
+            return false;
+        };
+
         const size_t numTrees = libraryTrees.size();
         loadTrees(
             libraryTrees,
             [&](std::string_view name) {
-                return findBuffer(name, unit.searchDirectories, unit.searchExtensions,
-                                  unit.library);
+                return findBuffer(name, unit.searchDirectories, unit.searchExtensions, unit.library,
+                                  isLoaded);
             },
             sourceManager, createUnitOptionBag(unit, optionBag),
             unit.standalone ? std::span<const DefineDirectiveSyntax* const>() : inheritedMacros);
@@ -608,9 +626,20 @@ void SourceLoader::addFilesInternal(std::string_view pattern, const fs::path& ba
             fileEntries.emplace_back(std::move(path), isLibraryFile, library, unit, rank);
         }
         else {
+            auto& entry = fileEntries[it->second];
+
+            // A separate unit reads its files into its own library, so units of
+            // different libraries may each list the same file [33.5.3].
+            if (unit && entry.unit &&
+                std::ranges::none_of(fileEntries, [&](const FileEntry& other) {
+                    return other.unit && other.unit->library == unit->library && other.path == path;
+                })) {
+                fileEntries.emplace_back(std::move(path), isLibraryFile, library, unit, rank);
+                continue;
+            }
+
             // If this file is supposed to be in a separate unit but is already
             // included elsewhere we should error.
-            auto& entry = fileEntries[it->second];
             if (unit || entry.unit) {
                 errors.emplace_back(
                     fmt::format("'{}': included in multiple compilation units", getU8Str(path)));

@@ -236,7 +236,8 @@ private:
         bool standalone = false;
     };
 
-    // One entry per unique file path added to the loader.
+    // One entry per unique file path added to the loader, or one per library
+    // for a path that separate units of several libraries list.
     struct FileEntry {
         // The filesystem path (as specified by the user).
         std::filesystem::path path;
@@ -304,7 +305,8 @@ private:
     SourceBuffer findBuffer(std::string_view name,
                             std::span<const std::filesystem::path> directories,
                             std::span<const std::filesystem::path> extensions,
-                            const SourceLibrary* library) const;
+                            const SourceLibrary* library,
+                            function_ref<bool(const std::filesystem::path&)> isLoaded) const;
 
     SourceManager& sourceManager;
 

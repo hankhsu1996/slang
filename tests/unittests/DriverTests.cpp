@@ -534,6 +534,58 @@ TEST_CASE("Driver separate unit search directories") {
     }
 }
 
+TEST_CASE("Driver separate units of two libraries each read a file") {
+    // 'mod1.sv' is listed by a unit of 'liba' and, depending on 'how', listed
+    // by a unit of 'libb', found by a search directory of a unit of 'libb', or
+    // listed by a second unit of 'liba'.
+    enum class How { Listed, Searched, SameLibrary };
+    for (How how : {How::Listed, How::Searched, How::SameLibrary}) {
+        auto guard = OS::captureOutput();
+
+        Driver driver;
+        driver.addStandardArgs();
+
+        auto testDir = findTestDir();
+        auto args = fmt::format("testfoo \"{0}test5.sv\"", testDir);
+        CHECK(driver.parseCommandLine(args));
+
+        auto mod1 = fmt::format("{0}libtest/mod1.sv", testDir);
+        SeparateUnitOptions first;
+        first.libraryName = "liba";
+        driver.sourceLoader.addSeparateUnit(std::vector{mod1}, first);
+
+        SeparateUnitOptions second;
+        second.libraryName = how == How::SameLibrary ? "liba" : "libb";
+        if (how == How::Searched) {
+            second.searchDirectories = {fmt::format("{0}libtest", testDir)};
+            second.searchExtensions = {".sv"};
+            driver.sourceLoader.addSeparateUnit(
+                std::vector{fmt::format("{0}libtest/top.sv", testDir)}, second);
+        }
+        else {
+            driver.sourceLoader.addSeparateUnit(std::vector{mod1}, second);
+        }
+
+        CHECK(driver.processOptions() == (how != How::SameLibrary));
+        CHECK(driver.parseAllSources() == (how != How::SameLibrary));
+        if (how == How::SameLibrary) {
+            auto errors = driver.sourceLoader.getErrors();
+            REQUIRE(errors.size() == 1);
+            CHECK(contains(errors[0], "included in multiple compilation units"));
+            continue;
+        }
+
+        auto compilation = driver.createCompilation();
+        std::vector<std::string_view> libraries;
+        for (auto sym : compilation->getDefinitions()) {
+            if (sym->name == "mod1" && sym->getSourceLibrary())
+                libraries.push_back(sym->getSourceLibrary()->name);
+        }
+        std::ranges::sort(libraries);
+        CHECK(libraries == std::vector<std::string_view>{"liba", "libb"});
+    }
+}
+
 TEST_CASE("Driver standalone separate unit") {
     for (bool standalone : {false, true}) {
         auto guard = OS::captureOutput();
