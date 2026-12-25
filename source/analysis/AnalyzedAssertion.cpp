@@ -591,11 +591,10 @@ struct AssertionVisitor {
         return result;
     }
 
-    VisitResult visit(const ClockingAssertionExpr& expr, Clock, bitmask<VF> flags) {
+    Clock expandClock(Clock clocking) {
         // If we're inside a sequence or property instance that has an inferred
         // clocking argument we need to try to substitute calls to it from any
         // clocking expressions we find.
-        auto clocking = &expr.clocking;
         if (hasInferredClockCall) {
             auto result = ClockInference::expand(context, *parent.containingSymbol, *clocking,
                                                  expansionStack, parent.procedure);
@@ -605,7 +604,11 @@ struct AssertionVisitor {
                 addExpansionNotes(*result.diag);
             }
         }
+        return clocking;
+    }
 
+    VisitResult visit(const ClockingAssertionExpr& expr, Clock, bitmask<VF> flags) {
+        auto clocking = expandClock(&expr.clocking);
         if (clocking) {
             // Our current clock doesn't flow into the event expression,
             // so check it separately for explicit clocking of sequence instances
@@ -686,7 +689,13 @@ struct AssertionVisitor {
                 // Local variables *do* flow across the operator so we don't
                 // use visitProperty here.
                 auto lresult = expr.left.visit(*this, outerClock, flags | VF::RequireSequence);
-                expr.right.visit(*this, outerClock, flags);
+
+                // A clock written in the left hand side flows across the operator too.
+                auto rightClock = outerClock;
+                if (auto clocking = expr.left.getOutflowingClock())
+                    rightClock = expandClock(clocking);
+
+                expr.right.visit(*this, rightClock, flags);
                 registerClock(expr, lresult);
                 return lresult;
             }

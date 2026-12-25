@@ -321,6 +321,23 @@ void AssertionExpr::requireSequence(const ASTContext& context, DiagCode code) co
     context.addDiag(code, syntax->sourceRange());
 }
 
+const TimingControl* AssertionExpr::getOutflowingClock() const {
+    // The scope of a clocking event does not flow out of enclosing parentheses.
+    if (syntax && syntax->kind == SyntaxKind::ParenthesizedSequenceExpr)
+        return nullptr;
+
+    if (kind == AssertionExprKind::SequenceConcat)
+        return as<SequenceConcatExpr>().elements.back().sequence->getOutflowingClock();
+
+    if (kind == AssertionExprKind::Clocking) {
+        auto& clocked = as<ClockingAssertionExpr>();
+        auto inner = clocked.expr.getOutflowingClock();
+        return inner ? inner : &clocked.clocking;
+    }
+
+    return nullptr;
+}
+
 bool AssertionExpr::isSequence() const {
     switch (kind) {
         case AssertionExprKind::Simple: {

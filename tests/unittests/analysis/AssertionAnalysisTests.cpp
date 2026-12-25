@@ -2445,3 +2445,47 @@ endmodule
     REQUIRE(diags.size() == 1);
     CHECK(diags[0].code == diag::AssertionNoClock);
 }
+
+TEST_CASE("Clock flow out of an antecedent") {
+    auto& text = R"(
+module m;
+    logic clk1, clk2, a, b, flows, ends;
+
+    sequence seq;
+        @(posedge clk2) a ##1 b;
+    endsequence
+
+    assert property (@(posedge clk1) a ##1 @(posedge clk2) b |=> flows);
+    assert property (@(posedge clk1) a ##1 @(posedge clk2) b #-# flows);
+    assert property (@(posedge clk1) a |=> a ##1 @(posedge clk2) (b) |-> flows);
+    assert property (@(posedge clk1) (a ##1 @(posedge clk2) b) |=> ends);
+    assert property (@(posedge clk1) a ##1 (@(posedge clk2) b) |=> ends);
+    assert property (@(posedge clk1) a ##1 seq |=> ends);
+    assert property (@(posedge clk1) a ##1 @(posedge clk2) b ##1 @(posedge clk1) a |=> ends);
+endmodule
+)";
+
+    Compilation compilation;
+    AnalysisManager analysisManager;
+
+    int count = 0;
+    analysisManager.addListener([&](const AnalyzedAssertion& assertion) {
+        const AssertionExpr* expr = &assertion.getRoot();
+        while (expr->kind != AssertionExprKind::Simple) {
+            if (expr->kind == AssertionExprKind::Clocking)
+                expr = &expr->as<ClockingAssertionExpr>().expr;
+            else
+                expr = &expr->as<BinaryAssertionExpr>().right;
+        }
+
+        count++;
+        auto symbol = expr->as<SimpleAssertionExpr>().expr.getSymbolReference();
+        REQUIRE(symbol);
+        CHECK(clkStr(assertion.getClock(*expr)) ==
+              (symbol->name == "flows" ? "@(posedge clk2)" : "@(posedge clk1)"));
+    });
+
+    auto diags = analyze(text, compilation, analysisManager);
+    CHECK_DIAGS_EMPTY;
+    CHECK(count == 7);
+}

@@ -135,6 +135,11 @@ public:
     /// a property. An 'and' or 'or' is a sequence only if both of its operands are.
     bool isSequence() const;
 
+    /// Gets the clocking event written in this sequence whose scope is still open
+    /// at its end, and so flows on to what follows it. Returns nullptr if there is none,
+    /// in which case the clock that flows in is also the one that flows out.
+    const TimingControl* getOutflowingClock() const;
+
     /// Indicates whether the expression is invalid.
     bool bad() const { return kind == AssertionExprKind::Invalid; }
 
