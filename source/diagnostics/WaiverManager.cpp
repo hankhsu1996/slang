@@ -89,16 +89,24 @@ static constexpr std::array KnownKeys = {"file", "hier", "diagnostic", "regex"};
 
 std::string WaiverManager::loadFromFile(const fs::path& path,
                                         const DiagnosticEngine& diagnosticEngine) {
+    const auto pathStr = getU8Str(path);
+    SmallVector<char> buffer;
+    if (auto ec = OS::readFile(path, buffer))
+        return fmt::format("{}: error: {}", pathStr, ec.message());
+
+    // The buffer carries a null terminator that is not part of the file.
+    const std::string_view text(buffer.data(), buffer.size() - 1);
+
     toml::table root;
 #if TOML_EXCEPTIONS
     try {
-        root = toml::parse_file(getU8Str(path));
+        root = toml::parse(text, pathStr);
     }
     catch (const toml::parse_error& e) {
         return tomlErr(e, e.description());
     }
 #else
-    auto parsed = toml::parse_file(getU8Str(path));
+    auto parsed = toml::parse(text, pathStr);
     if (!parsed) {
         return tomlErr(parsed.error(), parsed.error().description());
     }

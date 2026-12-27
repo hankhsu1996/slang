@@ -339,3 +339,26 @@ TEST_CASE("Waiver Manager - Apply diagnostic line regex") {
     CHECK(mgr.getAppliedCount() == 1);
     CHECK(mgr.getUnusedCount() == 0);
 }
+
+TEST_CASE("Waiver files are reported to an input observer") {
+    std::vector<std::string> inputs;
+    auto guard = OS::captureInputs([&](const OS::ObservedInput& input) {
+        if (auto read = std::get_if<OS::FileContentRead>(&input))
+            inputs.push_back(read->error ? "missing" : std::string(read->contents));
+    });
+
+    SourceManager sm;
+    DiagnosticEngine engine(sm);
+    WaiverManager mgr;
+
+    const std::string text = "[[waivers]]\nfile = \"rtl/**\"\n";
+    TempFile waiver(text);
+    CHECK(mgr.loadFromFile(waiver.path, engine).empty());
+
+    auto missing = waiver.path;
+    missing += ".missing";
+    auto errors = mgr.loadFromFile(missing, engine);
+    CHECK(contains(errors, getU8Str(missing) + ": error: "));
+
+    CHECK(inputs == std::vector<std::string>{text, "missing"});
+}
