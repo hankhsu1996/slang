@@ -72,6 +72,29 @@ TEST_CASE("Driver include order options reach the source manager") {
     }
 }
 
+TEST_CASE("Driver warnings about options follow the warning options") {
+    auto stderrFor = [](std::string_view args, bool expectSuccess = true) {
+        auto guard = OS::captureOutput();
+
+        Driver driver;
+        driver.addStandardArgs();
+        CHECK((driver.parseCommandLine(args) && driver.processOptions(false)) == expectSuccess);
+        return OS::capturedStderr;
+    };
+
+    // The warning options apply wherever they stand on the command line.
+    constexpr auto missing = "include directory 'missingdir'"sv;
+    CHECK(contains(stderrFor("testfoo -I missingdir"), missing));
+    CHECK(stderrFor("testfoo -I missingdir -Wnone").empty());
+    CHECK(stderrFor("testfoo -Wno-command-line -I missingdir").empty());
+    CHECK(contains(stderrFor("testfoo -I missingdir -Werror"), "error: include directory"));
+
+    // The options being wrong does not lose the warning.
+    CHECK(contains(stderrFor("testfoo -I missingdir --std bogus", false), missing));
+    CHECK(contains(stderrFor("testfoo -I missingdir --bogus", false), missing));
+    CHECK(contains(stderrFor("testfoo -I missingdir -f missing.f", false), missing));
+}
+
 TEST_CASE("Driver file preprocess -- obfuscation") {
     auto guard = OS::captureOutput();
 

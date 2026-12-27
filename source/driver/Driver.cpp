@@ -173,7 +173,7 @@ void Driver::addStandardArgs() {
         "-I,--include-directory,+incdir",
         [this](std::string_view value) {
             if (auto ec = sourceManager.addUserDirectories(value)) {
-                printWarning(fmt::format("include directory '{}': {}", value, ec.message()));
+                addOptionWarning(fmt::format("include directory '{}': {}", value, ec.message()));
             }
             return "";
         },
@@ -183,7 +183,8 @@ void Driver::addStandardArgs() {
         "--isystem",
         [this](std::string_view value) {
             if (auto ec = sourceManager.addSystemDirectories(value)) {
-                printWarning(fmt::format("system include directory '{}': {}", value, ec.message()));
+                addOptionWarning(
+                    fmt::format("system include directory '{}': {}", value, ec.message()));
             }
             return "";
         },
@@ -461,8 +462,10 @@ void Driver::addStandardArgs() {
     cmdLine.add(
         "--suppress-warnings",
         [this](std::string_view value) {
-            if (auto ec = diagEngine.addIgnorePaths(value))
-                printWarning(fmt::format("--suppress-warnings path '{}': {}", value, ec.message()));
+            if (auto ec = diagEngine.addIgnorePaths(value)) {
+                addOptionWarning(
+                    fmt::format("--suppress-warnings path '{}': {}", value, ec.message()));
+            }
             return "";
         },
         "One or more paths in which to suppress warnings", "<file-pattern>[,...]",
@@ -472,7 +475,7 @@ void Driver::addStandardArgs() {
         "--suppress-macro-warnings",
         [this](std::string_view value) {
             if (auto ec = diagEngine.addIgnoreMacroPaths(value)) {
-                printWarning(
+                addOptionWarning(
                     fmt::format("--suppress-macro-warnings path '{}': {}", value, ec.message()));
             }
             return "";
@@ -569,7 +572,21 @@ void Driver::addStandardArgs() {
     return !anyFailedLoads;
 }
 
+void Driver::addOptionWarning(const std::string& message) {
+    auto loc = cmdLine.getCurrentLocation();
+    if (!loc)
+        loc = SourceLocation::NoLocation;
+
+    optionWarnings.add(diag::CommandLineWarning, loc) << message;
+}
+
+void Driver::issueOptionWarnings() {
+    diagEngine.issue(optionWarnings);
+    optionWarnings.clear();
+}
+
 void Driver::issueCommandLineErrors(const CommandLine& cl) {
+    issueOptionWarnings();
     for (auto& err : cl.getErrors()) {
         auto loc = err.location;
         if (!loc)
@@ -786,6 +803,7 @@ bool Driver::processOptions(bool checkFiles) {
 
     Diagnostics optionDiags = diagEngine.setWarningOptions(options.warningOptions);
     diagEngine.issue(optionDiags);
+    issueOptionWarnings();
 
     // Multiple --waiver-file flags are additive (no override). Must run after
     // setWarningOptions so loadFromFile can resolve user-defined warning groups.
@@ -1555,6 +1573,8 @@ bool Driver::reportLoadErrors() {
 }
 
 void Driver::printError(const std::string& message) {
+    issueOptionWarnings();
+
     auto loc = cmdLine.getCurrentLocation();
     if (!loc)
         loc = SourceLocation::NoLocation;

@@ -543,9 +543,15 @@ private:
     void addParseOptions(Bag& bag) const;
     void addCompilationOptions(Bag& bag) const;
     void issueCommandLineErrors(const CommandLine& cl);
+    void addOptionWarning(const std::string& message);
+    void issueOptionWarnings();
     bool reportLoadErrors();
 
     bool anyFailedLoads = false;
+
+    // Warnings about the options themselves, found while they are still being parsed.
+    // They are held until the warning options are known, or until an error ends the run.
+    Diagnostics optionWarnings;
 
     std::filesystem::path currentCommandFile;
     flat_hash_set<std::filesystem::path> activeCommandFiles;
