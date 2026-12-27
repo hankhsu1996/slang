@@ -106,7 +106,7 @@ struct SLANG_EXPORT WaiverRule {
 ///
 /// @code
 /// [[waivers]]
-/// file = "ip/**"                          # waive all diagnostics in these files
+/// file = "ip/**"                          # waive all named diagnostics in these files
 ///
 /// [[waivers]]
 /// file = "tb/**/*.sv"

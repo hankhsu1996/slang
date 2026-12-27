@@ -340,6 +340,30 @@ TEST_CASE("Waiver Manager - Apply diagnostic line regex") {
     CHECK(mgr.getUnusedCount() == 0);
 }
 
+TEST_CASE("Waivers do not apply to a diagnostic without an option name") {
+    SourceManager sm;
+    auto buffer = sm.assignText("rtl/core.sv", "logic data_bus;\n");
+
+    DiagnosticEngine engine(sm);
+    TempFile waiver("[[waivers]]\nfile = \"**/core.sv\"\n");
+    auto mgr = std::make_shared<WaiverManager>();
+    CHECK(mgr->loadFromFile(waiver.path, engine).empty());
+    engine.setWaiverManager(mgr);
+
+    SourceLocation loc(buffer.id, 0);
+    REQUIRE(engine.getOptionName(diag::ExpectedClosingQuote).empty());
+    engine.issue(Diagnostic(diag::ExpectedClosingQuote, loc));
+    CHECK(engine.getNumErrors() == 1);
+    CHECK(mgr->getUnusedCount() == 1);
+
+    // A named warning is still waived when it has been made an error.
+    engine.setWarningsAsErrors(true);
+    REQUIRE(engine.getSeverity(diag::EmptyMember, loc) == DiagnosticSeverity::Error);
+    engine.issue(Diagnostic(diag::EmptyMember, loc));
+    CHECK(engine.getNumErrors() == 1);
+    CHECK(mgr->getAppliedCount() == 1);
+}
+
 TEST_CASE("Waivers can name a custom diagnostic") {
     SourceManager sm;
     auto buffer = sm.assignText("rtl/core.sv", "logic data_bus;\n");

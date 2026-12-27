@@ -43,7 +43,7 @@ to avoid having to double-escape backslashes.
 @section waiver-scope-file Scope: file
 
 Matches diagnostics by the source file path. Without additional filters, all
-diagnostics in matching files are waived.
+diagnostics in matching files that have an option name are waived.
 
 File paths are matched against the **absolute path** of each source buffer,
 so a glob like `"rtl/**"` will not match `/home/me/proj/rtl/foo.sv`. To match
@@ -150,6 +150,10 @@ Waivers are applied after severity promotion. This means a warning that has
 been promoted to an error via `-Werror=<name>` (or `-Werror`) will still be
 suppressed if a matching waiver fires. If you want a diagnostic to be both
 promoted and still visible, do not waive it.
+
+An error that has no option name, such as a syntax error or the use of an
+undeclared identifier, is never waived, since the design cannot be used once
+one is found.
 
 @section waiver-debug Debugging Waivers
 

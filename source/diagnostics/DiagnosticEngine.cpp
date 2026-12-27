@@ -341,7 +341,9 @@ std::optional<ReportedDiagnosticInfo> DiagnosticEngine::getReportedDiag(
             }
         }
 
+        // A diagnostic without an option name can't be turned off, by a waiver included.
         if (waiverManager && (getDefaultSeverity(diagnostic.code) != DiagnosticSeverity::Note) &&
+            !getOptionName(diagnostic.code).empty() &&
             waiverManager->shouldWaive(diagnostic, loc, sourceManager, *this)) {
             return std::nullopt;
         }
