@@ -1150,3 +1150,111 @@ TEST_CASE("DiagnosticEngine::setBaselineSeverity -- per-unit path") {
     CHECK(diags6.empty());
     CHECK(engine6.getSeverity(diag::UnknownSystemName, loc) == DiagnosticSeverity::Error);
 }
+
+TEST_CASE("DiagnosticEngine::addCustomDiagnostic") {
+    constexpr DiagCode MyWarning(DiagSubsystem::General, UINT16_MAX);
+    constexpr DiagCode MyError(DiagSubsystem::General, UINT16_MAX - 1);
+
+    auto addDiags = [&](DiagnosticEngine& engine) {
+        engine.addCustomDiagnostic(MyWarning, "my-check", DiagnosticSeverity::Warning,
+                                   "found '{}'");
+        engine.addCustomDiagnostic(MyError, "", DiagnosticSeverity::Error, "cannot go on");
+    };
+
+    // Before any options are set a warning is on, as for a built-in one.
+    SourceManager sm;
+    auto buf = sm.assignText("dummy.sv", "a b\n");
+    SourceLocation loc(buf.id, 2);
+    {
+        DiagnosticEngine engine(sm);
+        addDiags(engine);
+        CHECK(engine.getSeverity(MyWarning, loc) == DiagnosticSeverity::Warning);
+        CHECK(engine.getSeverity(MyError, loc) == DiagnosticSeverity::Error);
+        CHECK(engine.getOptionName(MyWarning) == "my-check");
+        CHECK(engine.getOptionName(MyError).empty());
+
+        auto client = std::make_shared<TextDiagnosticClient>();
+        engine.addClient(client);
+
+        Diagnostic diag(MyWarning, loc);
+        diag << "b"s;
+        engine.issue(diag);
+        engine.issue(Diagnostic(MyError, loc));
+        CHECK("\n"s + client->getString() == R"(
+dummy.sv:1:3: warning: found 'b' [-Wmy-check]
+a b
+  ^
+dummy.sv:1:3: error: cannot go on
+a b
+  ^
+)");
+
+        engine.clearMappings();
+        CHECK(engine.getOptionName(MyWarning).empty());
+        CHECK(engine.findFromOptionName("my-check").empty());
+    }
+
+    // The options control the warning as they do a built-in one that is on by default,
+    // and leave the error alone.
+    auto check = [&](std::vector<std::string> options, DiagnosticSeverity expected) {
+        DiagnosticEngine engine(sm);
+        addDiags(engine);
+        CHECK(engine.setWarningOptions(options).empty());
+        CHECK(engine.getSeverity(MyWarning, loc) == expected);
+        CHECK(engine.getSeverity(MyError, loc) == DiagnosticSeverity::Error);
+    };
+
+    check({}, DiagnosticSeverity::Warning);
+    check({"none"s}, DiagnosticSeverity::Ignored);
+    check({"none"s, "my-check"s}, DiagnosticSeverity::Warning);
+    check({"everything"s}, DiagnosticSeverity::Warning);
+    check({"no-my-check"s}, DiagnosticSeverity::Ignored);
+    check({"no-my-check"s, "everything"s}, DiagnosticSeverity::Ignored);
+    check({"error"s}, DiagnosticSeverity::Error);
+    check({"error=my-check"s}, DiagnosticSeverity::Error);
+    check({"error"s, "no-error=my-check"s}, DiagnosticSeverity::Warning);
+
+    // The options of one compilation unit do too.
+    auto checkUnit = [&](std::vector<std::string> options, DiagnosticSeverity expected) {
+        DiagnosticEngine engine(sm);
+        addDiags(engine);
+        CHECK(engine.setWarningOptions({}).empty());
+
+        flat_hash_map<BufferID, std::vector<std::string>> bufOpts;
+        bufOpts[buf.id] = std::move(options);
+        CHECK(engine.setBufferWarningOptions(bufOpts).empty());
+        CHECK(engine.getSeverity(MyWarning, loc) == expected);
+        CHECK(engine.getSeverity(MyError, loc) == DiagnosticSeverity::Error);
+    };
+
+    checkUnit({}, DiagnosticSeverity::Warning);
+    checkUnit({"none"s}, DiagnosticSeverity::Ignored);
+    checkUnit({"no-my-check"s}, DiagnosticSeverity::Ignored);
+    checkUnit({"error"s}, DiagnosticSeverity::Error);
+    checkUnit({"error=my-check"s}, DiagnosticSeverity::Error);
+
+    // A suppressed path hides the warning and not the error.
+    {
+        DiagnosticEngine engine(sm);
+        addDiags(engine);
+        CHECK(!engine.addIgnorePaths("...dummy.sv"));
+
+        Diagnostic diag(MyWarning, loc);
+        diag << "b"s;
+        engine.issue(diag);
+        engine.issue(Diagnostic(MyError, loc));
+        CHECK(engine.getNumWarnings() == 0);
+        CHECK(engine.getNumErrors() == 1);
+    }
+
+    // A pragma can name it.
+    {
+        auto tree = SyntaxTree::fromText("`pragma diagnostic ignore=\"-Wmy-check\"\nmodule m;\n"
+                                         "endmodule\n");
+        DiagnosticEngine engine(tree->sourceManager());
+        addDiags(engine);
+        CHECK(engine.setMappingsFromPragmas().empty());
+        CHECK(engine.getSeverity(MyWarning, tree->root().sourceRange().end()) ==
+              DiagnosticSeverity::Ignored);
+    }
+}

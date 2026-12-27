@@ -340,6 +340,24 @@ TEST_CASE("Waiver Manager - Apply diagnostic line regex") {
     CHECK(mgr.getUnusedCount() == 0);
 }
 
+TEST_CASE("Waivers can name a custom diagnostic") {
+    SourceManager sm;
+    auto buffer = sm.assignText("rtl/core.sv", "logic data_bus;\n");
+
+    constexpr DiagCode code(DiagSubsystem::General, UINT16_MAX);
+    DiagnosticEngine engine(sm);
+    engine.addCustomDiagnostic(code, "my-check", DiagnosticSeverity::Warning, "found one");
+
+    TempFile waiver("[[waivers]]\nfile = \"**/core.sv\"\ndiagnostic = \"my-check\"\n");
+    auto mgr = std::make_shared<WaiverManager>();
+    CHECK(mgr->loadFromFile(waiver.path, engine).empty());
+    engine.setWaiverManager(mgr);
+
+    engine.issue(Diagnostic(code, SourceLocation(buffer.id, 0)));
+    CHECK(engine.getNumWarnings() == 0);
+    CHECK(mgr->getAppliedCount() == 1);
+}
+
 TEST_CASE("Waiver files are reported to an input observer") {
     std::vector<std::string> inputs;
     auto guard = OS::captureInputs([&](const OS::ObservedInput& input) {

@@ -289,6 +289,8 @@ void registerDiagnostics(nb::module_& m) {
         .def("setWarningsAsErrors", &DiagnosticEngine::setWarningsAsErrors, "set"_a)
         .def("setErrorsAsFatal", &DiagnosticEngine::setErrorsAsFatal, "set"_a)
         .def("setFatalsAsErrors", &DiagnosticEngine::setFatalsAsErrors, "set"_a)
+        .def("addCustomDiagnostic", &DiagnosticEngine::addCustomDiagnostic, "code"_a,
+             "optionName"_a, "defaultSeverity"_a, "message"_a)
         .def("setSeverity", &DiagnosticEngine::setSeverity, "code"_a, "severity"_a)
         .def("setBaselineSeverity", &DiagnosticEngine::setBaselineSeverity, "code"_a, "severity"_a)
         .def("getSeverity", &DiagnosticEngine::getSeverity, "code"_a, "location"_a)

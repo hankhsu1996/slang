@@ -136,9 +136,20 @@ public:
     /// other one takes precedence.
     void setFatalsAsErrors(bool set) { fatalsAsErrors = set; }
 
+    /// Defines a new user-specified diagnostic, which is then controlled the same way
+    /// as a built-in one. A warning is on by default and belongs to no group, and its
+    /// option name can be used in warning options, pragmas, and waivers. If the option
+    /// name is empty, nothing can refer to the diagnostic by name.
+    ///
+    /// Warning options only apply to the diagnostics that are defined when they are set,
+    /// so this should be called before setWarningOptions().
+    void addCustomDiagnostic(DiagCode code, std::string_view optionName,
+                             DiagnosticSeverity defaultSeverity, std::string_view message);
+
     /// Sets the severity for the given diagnostic. If this is a built-in diagnostic
     /// this will essentially override its default severity. Otherwise this can
-    /// be used to define a new user-specified diagnostic.
+    /// be used to define a new user-specified diagnostic whose severity is fixed; see
+    /// addCustomDiagnostic() for one that warning options can control.
     /// Note diagnostics can only be set to Note or Ignored; other severities are unsupported.
     void setSeverity(DiagCode code, DiagnosticSeverity severity);
 
@@ -308,6 +319,15 @@ private:
         bool warningsAsErrors = false;
     };
 
+    // What a user-specified diagnostic was defined with, besides its message.
+    struct CustomDiagnostic {
+        std::string optionName;
+        DiagnosticSeverity defaultSeverity;
+    };
+
+    // Gets the severity a diagnostic has before anything configures it.
+    DiagnosticSeverity getDefaultSeverity(DiagCode code) const;
+
     // Parses the given -W option strings and applies them to the target severity map.
     // If includeDefault is true, the "default" warning group is applied first.
     void parseWarningOptions(std::span<const std::string> options, Diagnostics& diags,
@@ -356,6 +376,10 @@ private:
 
     // A global mapping from diagnostic to the message it should display.
     flat_hash_map<DiagCode, std::string> messageTable;
+
+    // User-specified diagnostics, by code, and the code each option name refers to.
+    flat_hash_map<DiagCode, CustomDiagnostic> customDiagnostics;
+    flat_hash_map<std::string, DiagCode> customOptionNames;
 
     // A set of buffers for which we have reported an include stack,
     // so that we don't do it more than once.

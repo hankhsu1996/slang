@@ -59,6 +59,28 @@ void DiagnosticEngine::clearCounts() {
     clients.clear();
 }
 
+void DiagnosticEngine::addCustomDiagnostic(DiagCode code, std::string_view optionName,
+                                           DiagnosticSeverity defaultSeverity,
+                                           std::string_view message) {
+    if (!optionName.empty()) {
+        SLANG_ASSERT(!findDiagGroup(optionName));
+        SLANG_ASSERT(findFromOptionName(optionName).empty());
+        customOptionNames.emplace(optionName, code);
+    }
+
+    auto [it, inserted] = customDiagnostics.try_emplace(
+        code, CustomDiagnostic{std::string(optionName), defaultSeverity});
+    SLANG_ASSERT(inserted);
+
+    setMessage(code, std::string(message));
+}
+
+DiagnosticSeverity DiagnosticEngine::getDefaultSeverity(DiagCode code) const {
+    if (auto it = customDiagnostics.find(code); it != customDiagnostics.end())
+        return it->second.defaultSeverity;
+    return slang::getDefaultSeverity(code);
+}
+
 void DiagnosticEngine::setSeverity(DiagCode code, DiagnosticSeverity severity) {
     severityTable[code] = severity;
 }
@@ -122,10 +144,14 @@ std::string_view DiagnosticEngine::getMessage(DiagCode code) const {
 }
 
 std::string_view DiagnosticEngine::getOptionName(DiagCode code) const {
+    if (auto it = customDiagnostics.find(code); it != customDiagnostics.end())
+        return it->second.optionName;
     return getDefaultOptionName(code);
 }
 
 std::span<const DiagCode> DiagnosticEngine::findFromOptionName(std::string_view optionName) const {
+    if (auto it = customOptionNames.find(std::string(optionName)); it != customOptionNames.end())
+        return {&it->second, 1};
     return findDiagsFromOptionName(optionName);
 }
 
@@ -137,6 +163,8 @@ void DiagnosticEngine::clearMappings() {
     severityTable.clear();
     baselineSeverityTable.clear();
     messageTable.clear();
+    customDiagnostics.clear();
+    customOptionNames.clear();
 }
 
 void DiagnosticEngine::clearMappings(DiagnosticSeverity severity) {
@@ -656,13 +684,21 @@ void DiagnosticEngine::parseWarningOptions(std::span<const std::string> options,
     // diagnostics. Per-unit options only adjust the global ones, so they mark
     // the diagnostics they already name and leave the rest to the global table.
     if (!results.ignoreAll) {
-        auto group = findDiagGroup("default"sv);
-        SLANG_ASSERT(group);
-        for (auto code : group->getDiags()) {
+        auto setOnByDefault = [&](DiagCode code) {
             if (includeDefault)
                 states[code].onByDefault = true;
             else if (auto it = states.find(code); it != states.end())
                 it->second.onByDefault = true;
+        };
+
+        auto group = findDiagGroup("default"sv);
+        SLANG_ASSERT(group);
+        for (auto code : group->getDiags())
+            setOnByDefault(code);
+
+        for (auto& [code, custom] : customDiagnostics) {
+            if (custom.defaultSeverity == DiagnosticSeverity::Warning)
+                setOnByDefault(code);
         }
     }
 
