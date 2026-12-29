@@ -332,8 +332,9 @@ Expression& AssignmentExpression::fromSyntax(Compilation& compilation,
     if (context.flags.has(ASTFlags::TopLevelStatement) &&
         rightExpr->kind == SyntaxKind::TimingControlExpression) {
 
-        ASTContext timingCtx = context;
-        timingCtx.flags |= ASTFlags::LValue;
+        // An assignment inside the timing control is not the statement itself, so it
+        // needs parentheses and can't have a timing control of its own [11.3.6].
+        ASTContext timingCtx = context.resetFlags(ASTFlags::LValue);
         if (isNonBlocking)
             timingCtx.flags |= ASTFlags::NonBlockingTimingControl;
 

@@ -46,8 +46,13 @@ TimingControl& TimingControl::bind(const TimingControlSyntax& syntax, const ASTC
         return badCtrl(comp, nullptr);
     }
 
+    // An event expression can't include an assignment, while a delay or a repeat
+    // count is like any other expression in its context [11.3.6].
     ASTContext ctx(context);
-    ctx.flags |= ASTFlags::AssignmentDisallowed;
+    if (syntax.kind == SyntaxKind::EventControl ||
+        syntax.kind == SyntaxKind::EventControlWithExpression) {
+        ctx.flags |= ASTFlags::AssignmentDisallowed;
+    }
 
     TimingControl* result;
     switch (syntax.kind) {
@@ -175,9 +180,18 @@ void InvalidTimingControl::serializeTo(ASTSerializer& serializer) const {
         serializer.write("child", *child);
 }
 
+// The parentheses around a delay value belong to the delay, so an assignment inside
+// of them still needs its own.
+static const Expression& bindDelayValue(const DelaySyntax& syntax, const ASTContext& context) {
+    const ExpressionSyntax* value = syntax.delayValue;
+    if (value->kind == SyntaxKind::ParenthesizedExpression)
+        value = value->as<ParenthesizedExpressionSyntax>().expression;
+    return Expression::bind(*value, context);
+}
+
 TimingControl& DelayControl::fromSyntax(Compilation& compilation, const DelaySyntax& syntax,
                                         const ASTContext& context) {
-    auto& expr = Expression::bind(*syntax.delayValue, context);
+    auto& expr = bindDelayValue(syntax, context);
     auto result = compilation.emplace<DelayControl>(expr, syntax.sourceRange());
     if (expr.bad())
         return badCtrl(compilation, result);
@@ -591,7 +605,7 @@ void RepeatedEventControl::serializeTo(ASTSerializer& serializer) const {
 
 TimingControl& CycleDelayControl::fromSyntax(Compilation& compilation, const DelaySyntax& syntax,
                                              const ASTContext& context) {
-    auto& expr = Expression::bind(*syntax.delayValue, context);
+    auto& expr = bindDelayValue(syntax, context);
     auto result = compilation.emplace<CycleDelayControl>(expr, syntax.sourceRange());
 
     if (!context.requireIntegral(expr))

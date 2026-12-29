@@ -4205,6 +4205,65 @@ endmodule
     CHECK(diags[0].code == diag::AssignmentNotAllowed);
 }
 
+TEST_CASE("Assignments in delays and repeat counts") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int a, b, c;
+    logic clk;
+    initial begin
+        #((b = 1)) a = c;
+        #(b++) a = c;
+        a = #((b = 1)) c;
+        a <= #((b = 1)) c;
+        a = #(b++) c;
+        a = repeat ((b += 2)) @clk c;
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+}
+
+TEST_CASE("Assignments in delays and repeat counts, errors") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int a, b, c;
+    logic clk;
+    wire #((b = 1)) w = clk;
+    initial begin
+        #(b = 1) a = c;
+        a = #(b = 1) c;
+        a <= #(b = 1) c;
+        a = repeat (b = 2) @clk c;
+        a = repeat (b += 2) @clk c;
+        a = #(b = #1 c) c;
+        a = #((b = #1 c)) c;
+        a = @((b = 1)) c;
+        a = repeat (2) @((b = 1)) c;
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 11);
+    CHECK(diags[0].code == diag::AssignmentNotAllowed);
+    CHECK(diags[1].code == diag::AssignmentRequiresParens);
+    CHECK(diags[2].code == diag::AssignmentRequiresParens);
+    CHECK(diags[3].code == diag::AssignmentRequiresParens);
+    CHECK(diags[4].code == diag::AssignmentRequiresParens);
+    CHECK(diags[5].code == diag::AssignmentRequiresParens);
+    CHECK(diags[6].code == diag::AssignmentRequiresParens);
+    CHECK(diags[7].code == diag::TimingControlNotAllowed);
+    CHECK(diags[8].code == diag::AssignmentNotAllowed);
+    CHECK(diags[9].code == diag::RepeatControlNotEvent);
+    CHECK(diags[10].code == diag::AssignmentNotAllowed);
+}
+
 TEST_CASE("Nested block comments, slash corner case") {
     auto tree = SyntaxTree::fromText(R"(
 module m;
