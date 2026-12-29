@@ -1049,6 +1049,48 @@ TEST_CASE("Unpacked struct eval") {
     NO_SESSION_ERRORS;
 }
 
+TEST_CASE("Aggregate comparisons") {
+    ScriptSession session;
+    session.eval("int a[2] = '{1, 2};");
+    session.eval("int b[2] = '{1, 3};");
+    CHECK(session.eval("a == b").integer() == 0);
+    CHECK(session.eval("a != b").integer() == 1);
+    CHECK(session.eval("a !== b").integer() == 1);
+    CHECK(session.eval("a != a").integer() == 0);
+    CHECK(session.eval("a !== a").integer() == 0);
+
+    // Arrays of different sizes are not equal.
+    session.eval("int q[$] = '{1, 2};");
+    session.eval("int r[$] = '{1};");
+    CHECK(session.eval("q == r").integer() == 0);
+    CHECK(session.eval("q != r").integer() == 1);
+
+    // The indices of an associative array are part of its value.
+    session.eval("int m[string] = '{\"x\": 1};");
+    session.eval("int n[string] = '{\"y\": 1};");
+    CHECK(session.eval("m == n").integer() == 0);
+    CHECK(session.eval("m != n").integer() == 1);
+    CHECK(session.eval("m === n").integer() == 0);
+
+    // An unknown element leaves the answer unknown unless another one differs.
+    session.eval("logic [1:0] u[2] = '{2'bx0, 1};");
+    session.eval("logic [1:0] v[2] = '{0, 1};");
+    session.eval("logic [1:0] w[2] = '{0, 3};");
+    CHECK_THAT(session.eval("u == v").integer(), exactlyEquals(SVInt(logic_t::x)));
+    CHECK_THAT(session.eval("u != v").integer(), exactlyEquals(SVInt(logic_t::x)));
+    CHECK_THAT(session.eval("u == w").integer(), exactlyEquals(SVInt(logic_t(0))));
+    CHECK_THAT(session.eval("u != w").integer(), exactlyEquals(SVInt(logic_t(1))));
+
+    NO_SESSION_ERRORS;
+}
+
+TEST_CASE("Wildcard equality of null") {
+    ScriptSession session;
+    CHECK(session.eval("null ==? null").integer() == 1);
+    CHECK(session.eval("null !=? null").integer() == 0);
+    NO_SESSION_ERRORS;
+}
+
 TEST_CASE("Packed union member reads convert to the member type") {
     ScriptSession session;
     session.eval("typedef union packed { int a; logic [31:0] b; } u_t;");

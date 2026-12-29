@@ -330,22 +330,41 @@ ConstantValue OpInfo::eval(BinaryOperator op, const ConstantValue& cvl, const Co
             return evalLogicalOp(op, (bool)l, (bool)cvr.real());
     }
     else if (cvl.isContainer()) {
+        // Aggregates differ if any of their elements do, so an inequality is
+        // the negation of the whole equality and not of each element's.
+        if (op == BinaryOperator::Inequality || op == BinaryOperator::CaseInequality) {
+            ConstantValue result = eval(op == BinaryOperator::Inequality
+                                            ? BinaryOperator::Equality
+                                            : BinaryOperator::CaseEquality,
+                                        cvl, cvr);
+            if (!result)
+                return nullptr;
+
+            return SVInt(!(logic_t)result.integer());
+        }
+
         if (cvl.size() != cvr.size())
             return SVInt(false);
 
+        logic_t equal(true);
         auto li = begin(cvl);
         auto ri = begin(cvr);
         for (; li != end(cvl); li++, ri++) {
+            if (cvl.isMap() && li.key() != ri.key())
+                return SVInt(false);
+
             ConstantValue result = eval(op, *li, *ri);
             if (!result)
                 return nullptr;
 
-            logic_t l = (logic_t)result.integer();
-            if (l.isUnknown() || !l)
-                return SVInt(l);
+            // An unknown element doesn't settle the answer, since a later
+            // one can still differ.
+            equal = equal && (logic_t)result.integer();
+            if (!equal)
+                return SVInt(false);
         }
 
-        return SVInt(true);
+        return SVInt(equal);
     }
     else if (cvl.isString()) {
         auto& l = cvl.str();
@@ -373,6 +392,8 @@ ConstantValue OpInfo::eval(BinaryOperator op, const ConstantValue& cvl, const Co
             OP(Inequality, SVInt(false));
             OP(CaseEquality, SVInt(true));
             OP(CaseInequality, SVInt(false));
+            OP(WildcardEquality, SVInt(true));
+            OP(WildcardInequality, SVInt(false));
             default:
                 SLANG_UNREACHABLE;
         }

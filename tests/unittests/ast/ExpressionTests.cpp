@@ -4129,6 +4129,43 @@ endmodule
     CHECK(diags[2].code == diag::RealCaseEq);
 }
 
+TEST_CASE("Wildcard equality on handles") {
+    auto tree = SyntaxTree::fromText(R"(
+interface I;
+endinterface
+
+class C;
+endclass
+
+module m;
+    C c;
+    chandle h;
+    event e;
+    virtual I v;
+    bit b;
+    initial begin
+        b = c ==? null;
+        b = h !=? null;
+        b = null ==? null;
+        b = e ==? null;
+        b = e !=? e;
+        b = v ==? null;
+        b = v !=? v;
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 4);
+    CHECK(diags[0].code == diag::BadBinaryExpression);
+    CHECK(diags[1].code == diag::BadBinaryExpression);
+    CHECK(diags[2].code == diag::BadBinaryExpression);
+    CHECK(diags[3].code == diag::BadBinaryExpression);
+}
+
 TEST_CASE("Referring to instance array in expression -- GH #1314") {
     auto tree = SyntaxTree::fromText(R"(
 module subm();

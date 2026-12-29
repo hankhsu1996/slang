@@ -924,7 +924,7 @@ Expression& BinaryExpression::fromComponents(Expression& lhs, Expression& rhs, B
                     result->type = &compilation.getBitType();
                 }
                 else if ((lt->isEvent() || lt->isNull()) && (rt->isEvent() || rt->isNull())) {
-                    good = true;
+                    good = !isWildcard;
                     result->type = &compilation.getBitType();
                 }
                 else if ((lt->isCovergroup() || lt->isNull()) &&
@@ -934,7 +934,7 @@ Expression& BinaryExpression::fromComponents(Expression& lhs, Expression& rhs, B
                 }
                 else if ((lt->isVirtualInterface() && lt->isAssignmentCompatible(*rt)) ||
                          (rt->isVirtualInterface() && rt->isAssignmentCompatible(*lt))) {
-                    good = true;
+                    good = !isWildcard;
                     result->type = &compilation.getBitType();
                 }
                 else if (lt->isTypeRefType() && rt->isTypeRefType()) {
