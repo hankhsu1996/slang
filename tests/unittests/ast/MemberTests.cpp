@@ -1380,6 +1380,32 @@ endmodule
     CHECK(diags[1].code == diag::NetAliasSelf);
 }
 
+TEST_CASE("Net alias of assignment patterns") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    typedef logic [1:0] pair_t;
+    wire [1:0] v, w;
+    wire a, b;
+    logic l;
+    alias v = pair_t'{a, b};
+    alias w = pair_t'{l, a};
+    alias w = pair_t'{w[1], b};
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].code == diag::NetAliasNotANet);
+    CHECK(diags[1].code == diag::NetAliasSelf);
+
+    auto& m = compilation.getRoot().lookupName<InstanceSymbol>("m").body;
+    auto aliases = m.membersOfType<NetAliasSymbol>();
+    CHECK(aliases.begin()->getNetReferences().size() == 2);
+}
+
 TEST_CASE("Net alias on interconnect nets") {
     // IEEE 1800-2023 6.6.8: a net_alias statement is legal with interconnect
     // net_lvalues as long as all nets in the alias are also interconnect nets.
