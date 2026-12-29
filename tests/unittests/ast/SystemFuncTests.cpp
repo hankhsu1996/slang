@@ -1272,11 +1272,11 @@ endmodule
 TEST_CASE("Stochastic tasks") {
     auto tree = SyntaxTree::fromText(R"(
 module m;
-    int i, j;
+    int i, j, k;
     initial begin
         $q_initialize(1, 2, 3, i);
         $q_add(1, 2, 3, i);
-        $q_remove(1, 2, i, j);
+        $q_remove(1, k, i, j);
         j = $q_full(1, i);
         $q_exam(1, 2, i, j);
     end
@@ -1286,6 +1286,27 @@ endmodule
     Compilation compilation;
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
+}
+
+TEST_CASE("$q_remove job_id must be assignable") {
+    auto tree = SyntaxTree::fromText(R"(
+module m;
+    int i, j;
+    const int c = 1;
+    initial begin
+        $q_remove(1, 2, i, j);
+        $q_remove(1, c, i, j);
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].code == diag::ExpressionNotAssignable);
+    CHECK(diags[1].code == diag::AssignmentToConstVar);
 }
 
 TEST_CASE("Distribution functions") {
