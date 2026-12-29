@@ -10,6 +10,7 @@
 #include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Bitstream.h"
 #include "slang/ast/Compilation.h"
+#include "slang/ast/SystemSubroutine.h"
 #include "slang/ast/TypeProvider.h"
 #include "slang/ast/types/AllTypes.h"
 #include "slang/ast/types/TypePrinter.h"
@@ -1563,8 +1564,13 @@ const Type& Type::lookupNamedType(Compilation& compilation, const NameSyntax& sy
 const Type& Type::fromLookupResult(Compilation& comp, const LookupResult& result,
                                    SourceRange sourceRange, const ASTContext& context) {
     const Symbol* symbol = result.found;
-    if (!symbol)
+    if (!symbol) {
+        // A system subroutine is found but has no symbol, so the lookup
+        // itself has nothing to report.
+        if (result.systemSubroutine)
+            context.addDiag(diag::NotAType, sourceRange) << result.systemSubroutine->name;
         return comp.getErrorType();
+    }
 
     if (!symbol->isType()) {
         if (symbol->kind == SymbolKind::NetType && context.flags.has(ASTFlags::AllowNetType)) {

@@ -1879,6 +1879,29 @@ endmodule
     CHECK(diags[0].code == diag::BadTypeParamExpr);
 }
 
+TEST_CASE("System subroutine as a type parameter value") {
+    auto tree = SyntaxTree::fromText(R"(
+class C #(type T = int);
+endclass
+
+module m #(parameter type T = int) ();
+endmodule
+
+module top;
+    m #($bits) i();
+    C #(.T($time)) c;
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].code == diag::NotAType);
+    CHECK(diags[1].code == diag::NotAType);
+}
+
 TEST_CASE("Type parameter missing initializer") {
     auto tree = SyntaxTree::fromText(R"(
 module m;
