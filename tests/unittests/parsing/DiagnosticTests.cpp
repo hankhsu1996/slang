@@ -1249,9 +1249,11 @@ a b
 
     // A pragma can name it.
     {
+        SourceManager pragmaSM;
         auto tree = SyntaxTree::fromText("`pragma diagnostic ignore=\"-Wmy-check\"\nmodule m;\n"
-                                         "endmodule\n");
-        DiagnosticEngine engine(tree->sourceManager());
+                                         "endmodule\n",
+                                         pragmaSM);
+        DiagnosticEngine engine(pragmaSM);
         addDiags(engine);
         CHECK(engine.setMappingsFromPragmas().empty());
         CHECK(engine.getSeverity(MyWarning, tree->root().sourceRange().end()) ==
