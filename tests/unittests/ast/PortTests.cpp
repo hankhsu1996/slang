@@ -414,6 +414,29 @@ endmodule
     CHECK(bar.getValue().integer() == 42);
 }
 
+TEST_CASE("Interface port connected to a system subroutine") {
+    auto tree = SyntaxTree::fromText(R"(
+interface I;
+endinterface
+
+module m(I i);
+endmodule
+
+module top;
+    m m1($display);
+    m m2(.i($clog2));
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].code == diag::InterfacePortInvalidExpression);
+    CHECK(diags[1].code == diag::InterfacePortInvalidExpression);
+}
+
 TEST_CASE("Instance array port connections") {
     auto tree = SyntaxTree::fromText(R"(
 module m(input logic a[5]);

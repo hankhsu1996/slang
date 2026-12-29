@@ -1654,8 +1654,13 @@ Expression* Expression::tryBindInterfaceRef(const ASTContext& context,
         // port, and otherwise return null to let the caller try binding as a
         // normal expression.
         if (!result.found) {
-            if (isInterfacePort)
+            if (isInterfacePort) {
+                // A system subroutine is found but has no symbol, so the lookup
+                // itself has nothing to report.
+                if (result.systemSubroutine)
+                    context.addDiag(diag::InterfacePortInvalidExpression, expr->sourceRange());
                 result.reportDiags(context);
+            }
             return nullptr;
         }
     }
