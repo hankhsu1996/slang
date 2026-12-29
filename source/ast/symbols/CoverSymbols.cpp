@@ -1207,7 +1207,7 @@ BinsSelectExpr& ConditionBinsSelectExpr::fromSyntax(const BinsSelectConditionExp
 
         SmallVector<const Expression*> buffer;
         for (auto elem : syntax.intersects->ranges->valueRanges)
-            buffer.push_back(&Expression::bindRValue(*type, *elem, {}, context));
+            buffer.push_back(&bindBinValue(*type, *elem, context));
         expr->intersects = buffer.copy(comp);
     }
 

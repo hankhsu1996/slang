@@ -213,6 +213,11 @@ module m;
             bins b4 = {[GREEN:$]};
             bins t1 = (RED => 1 => [0:2]);
         }
+        c2: coverpoint c;
+        x: cross c1, c2 {
+            bins x1 = binsof(c1) intersect {1, X2};
+            bins x2 = binsof(c1.b2) intersect {[0:1], [GREEN:$]};
+        }
     endgroup
     cg cg_inst = new;
 endmodule
