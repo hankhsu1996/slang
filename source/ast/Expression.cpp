@@ -1672,8 +1672,10 @@ Expression* Expression::tryBindInterfaceRef(const ASTContext& context,
 
     // If we found an interface port we should unwrap to what it's connected to.
     if (symbol->kind == SymbolKind::InterfacePort) {
+        // A hierarchical lookup already put the port at the end of the path.
         result.flags |= LookupResultFlags::IfacePort;
-        result.path.emplace_back(*symbol);
+        if (result.path.empty() || result.path.back().symbol != symbol)
+            result.path.emplace_back(*symbol);
 
         ifacePort = &symbol->as<InterfacePortSymbol>();
         std::tie(symbol, modport) = ifacePort->getConnection();

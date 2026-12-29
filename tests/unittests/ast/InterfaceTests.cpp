@@ -1765,3 +1765,43 @@ endmodule
     compilation.addSyntaxTree(tree);
     NO_COMPILATION_ERRORS;
 }
+
+TEST_CASE("Interface port connection path lists each port once") {
+    auto tree = SyntaxTree::fromText(R"(
+interface A; endinterface
+interface B(A a); endinterface
+
+module leaf(A a); endmodule
+
+module m(A a, B b);
+    leaf l1(a);
+    leaf l2(b.a);
+endmodule
+
+module top;
+    A a();
+    B b(a);
+    m m1(a, b);
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto pathOf = [&](std::string_view name) {
+        auto conns = compilation.getRoot().lookupName<InstanceSymbol>(name).getPortConnections();
+        REQUIRE(conns.size() == 1);
+
+        auto expr = conns[0]->getExpression();
+        REQUIRE(expr);
+
+        std::vector<std::string_view> names;
+        for (auto& elem : expr->as<ArbitrarySymbolExpression>().hierRef.path)
+            names.push_back(elem.symbol->name);
+        return names;
+    };
+
+    CHECK(pathOf("top.m1.l1") == std::vector<std::string_view>{"a"});
+    CHECK(pathOf("top.m1.l2") == std::vector<std::string_view>{"b", "a"});
+}
