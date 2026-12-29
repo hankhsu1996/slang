@@ -174,10 +174,17 @@ Expression* Expression::tryConnectPortArray(const ASTContext& context, const Typ
     std::span<const ConstantRange> instanceDims = instanceDimVec;
     std::span<const uint32_t> arrayPath = instance.arrayPath;
 
+    const Type* ct = &expr.type->getCanonicalType();
+    if (ct->kind != SymbolKind::FixedSizeUnpackedArrayType && !ct->isIntegral())
+        return nullptr;
+
+    // Each instance is given a select of the connection, so the port's type is no
+    // context for it and its operands take their types from the connection alone.
+    Expression* result = &expr;
+    selfDetermined(context, result);
+
     // If the connection has any unpacked dimensions, match them up with
     // the leading instance dimensions now.
-    Expression* result = &expr;
-    const Type* ct = &expr.type->getCanonicalType();
     if (ct->kind == SymbolKind::FixedSizeUnpackedArrayType) {
         SmallVector<ConstantRange> unpackedDimVec;
         const FixedSizeUnpackedArrayType* curr = &ct->as<FixedSizeUnpackedArrayType>();
@@ -244,9 +251,6 @@ Expression* Expression::tryConnectPortArray(const ASTContext& context, const Typ
         // plain integer) that can be sliced up to match up with them.
         if (!ct->isIntegral())
             return bad();
-    }
-    else if (!ct->isIntegral()) {
-        return nullptr;
     }
 
     // If we reach this point we're looking at a packed integral connection; if there were

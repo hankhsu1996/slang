@@ -2341,6 +2341,40 @@ endmodule
     CHECK(top.lookupName<NetSymbol>("p6").getType().isEnum());
 }
 
+TEST_CASE("Instance array connection sizes its operands before it is split") {
+    auto tree = SyntaxTree::fromText(R"(
+module m(input [3:0] a);
+endmodule
+
+module top;
+    logic [7:0] wide;
+    bit narrow;
+    m i [1:0] (.a(narrow & wide));
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+
+    auto& diags = compilation.getAllDiagnostics();
+    REQUIRE(diags.size() == 1);
+    CHECK(diags[0].code == diag::BitwiseOpMismatch);
+
+    auto& array = compilation.getRoot().lookupName<InstanceArraySymbol>("top.i");
+    for (auto elem : array.elements) {
+        auto conn = elem->as<InstanceSymbol>().getPortConnections()[0]->getExpression();
+        REQUIRE(conn);
+
+        auto& select = conn->as<RangeSelectExpression>();
+        CHECK(select.type->getBitWidth() == 4);
+
+        auto& op = select.value().as<BinaryExpression>();
+        CHECK(op.type->getBitWidth() == 8);
+        CHECK(op.left().type->getBitWidth() == 8);
+        CHECK(op.right().type->getBitWidth() == 8);
+    }
+}
+
 TEST_CASE("Multi-port connection conversion error with user-defined nettype") {
     auto tree = SyntaxTree::fromText(R"(
 typedef enum { A } e_t;
