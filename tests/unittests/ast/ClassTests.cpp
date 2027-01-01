@@ -5684,3 +5684,53 @@ endclass
     CHECK(diags[1].code == diag::UndeclaredIdentifier);
     CHECK(diags[2].code == diag::UnknownMember);
 }
+
+TEST_CASE("Classes in uninstantiated scopes don't specialize generic classes") {
+    auto tree = SyntaxTree::fromText(R"(
+class C #(type T = int);
+endclass
+
+class Shared;
+endclass
+
+module top;
+    class D;
+        C#(D) c;
+    endclass
+
+    if (0) begin : untaken
+        class D;
+            C#(D) c;
+            C#(Shared) s;
+        endclass
+    end
+endmodule
+
+module unused #(parameter type T = int);
+    class D;
+        C#(D) c;
+        C#(T) t;
+        C#(Shared) s;
+        class Nested;
+            C#(Nested) n;
+        endclass
+    endclass
+endmodule
+
+class Unspecialized #(type T);
+    class Inner;
+        C#(T) c;
+    endclass
+endclass
+)");
+
+    CompilationOptions options;
+    options.topModules.emplace("top");
+
+    Compilation compilation(options);
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto& def = compilation.getRoot().compilationUnits[0]->find("C")->as<GenericClassDefSymbol>();
+    CHECK(def.numSpecializations() == 1);
+}

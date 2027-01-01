@@ -164,7 +164,9 @@ bool Scope::isUninstantiated() const {
             case SymbolKind::GenerateBlock:
                 return sym.as<GenerateBlockSymbol>().isUninstantiated;
             case SymbolKind::ClassType:
-                return sym.as<ClassType>().isUninstantiated;
+                if (sym.as<ClassType>().isUninstantiated)
+                    return true;
+                break;
             default:
                 break;
         }
