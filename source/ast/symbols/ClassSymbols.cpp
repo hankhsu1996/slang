@@ -1018,14 +1018,23 @@ const Symbol& GenericClassDefSymbol::fromSyntax(const Scope& scope,
     return *result;
 }
 
+static void noteSpecialization(const Scope& scope, const Type* type) {
+    if (type && !type->isError())
+        scope.getCompilation().noteNamedSpecialization(scope, type->as<ClassType>());
+}
+
 const Type* GenericClassDefSymbol::getDefaultSpecialization(const Scope& scope) const {
-    if (defaultSpecialization)
+    if (defaultSpecialization) {
+        noteSpecialization(scope, *defaultSpecialization);
         return *defaultSpecialization;
+    }
 
     auto result = getSpecializationImpl(ASTContext(scope, LookupLocation::max), location,
                                         /* forceInvalidParams */ false, nullptr);
     if (!scope.isUninstantiated())
         defaultSpecialization = result;
+
+    noteSpecialization(scope, result);
     return result;
 }
 
@@ -1034,6 +1043,7 @@ const Type& GenericClassDefSymbol::getSpecialization(
 
     auto result = getSpecializationImpl(context, syntax.getFirstToken().location(),
                                         /* forceInvalidParams */ false, &syntax);
+    noteSpecialization(*context.scope, result);
     if (!result)
         return context.getCompilation().getErrorType();
 

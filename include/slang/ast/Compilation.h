@@ -29,6 +29,7 @@ namespace slang::ast {
 
 class AttributeSymbol;
 class ASTContext;
+class ClassType;
 class CompilationUnitSymbol;
 class ConfigBlockSymbol;
 class DefinitionSymbol;
@@ -741,6 +742,26 @@ public:
     /// Notes the existence of an assignment to a hierarchical reference.
     void noteHierarchicalAssignment(const HierarchicalReference& ref);
 
+    /// A name in the source that refers to a specialization of a generic class.
+    struct NamedSpecialization {
+        /// The scope the name is written in.
+        not_null<const Scope*> scope;
+
+        /// The specialization it refers to.
+        not_null<const ClassType*> type;
+    };
+
+    /// Notes that a name written in the given scope refers to the given specialization
+    /// of a generic class. Names in uninstantiated scopes are ignored.
+    void noteNamedSpecialization(const Scope& scope, const ClassType& type);
+
+    /// Returns the names referring to a specialization of a generic class that have been
+    /// resolved so far. Names are resolved lazily, so this is only complete for the parts
+    /// of the design that have been elaborated.
+    std::span<const NamedSpecialization> getNamedSpecializations() const {
+        return namedSpecializations;
+    }
+
     /// Registers and returns the given virtual interface instance with the compilation,
     /// or if it matches an already existing instance returns that one instead.
     const InstanceSymbol& getOrAddVirtualIface(const InstanceSymbol& instance);
@@ -1121,6 +1142,9 @@ private:
 
     // A list of assignments via hierarchical reference.
     std::vector<const HierarchicalReference*> hierarchicalAssignments;
+
+    // A list of names that refer to a specialization of a generic class.
+    std::vector<NamedSpecialization> namedSpecializations;
 
     // A map from class name + decl name + scope to out-of-block declarations. These get
     // registered when we find the initial declaration and later get used when we see

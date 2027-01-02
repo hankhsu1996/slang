@@ -1535,6 +1535,14 @@ void Compilation::noteHierarchicalAssignment(const HierarchicalReference& ref) {
     hierarchicalAssignments.push_back(&ref);
 }
 
+void Compilation::noteNamedSpecialization(const Scope& scope, const ClassType& type) {
+    SLANG_ASSERT(!isFrozen());
+    if (scope.isUninstantiated())
+        return;
+
+    namedSpecializations.push_back({&scope, &type});
+}
+
 const InstanceSymbol& Compilation::getOrAddVirtualIface(const InstanceSymbol& symbol) {
     bool valid = true;
     SmallSet<const InstanceSymbol*, 2> visited;

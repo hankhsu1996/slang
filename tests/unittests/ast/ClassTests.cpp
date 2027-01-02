@@ -4819,6 +4819,55 @@ endmodule
     CHECK(diags[1].code == diag::BadAssignment);
 }
 
+TEST_CASE("Names of class specializations are recorded with their scopes") {
+    auto tree = SyntaxTree::fromText(R"(
+package p;
+    class Box #(type T = int);
+        localparam int N = 3;
+    endclass
+
+    class Outer #(type T = int);
+        Box #(T) inner;
+    endclass
+endpackage
+
+module top;
+    class Local;
+    endclass
+
+    logic [p::Box #(Local)::N:0] dimension;
+    p::Outer #(Local) outer;
+    p::Box first;
+    if (1) begin : taken
+        p::Box second;
+    end
+    if (0) begin : untaken
+        p::Box #(byte) never;
+    end
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    std::vector<std::string> names;
+    for (auto& named : compilation.getNamedSpecializations()) {
+        names.push_back(named.scope->asSymbol().getHierarchicalPath() + ": " +
+                        named.type->toString());
+    }
+    std::ranges::sort(names);
+
+    std::vector<std::string> expected = {
+        "p::Outer#(Local): Box#(Local)",
+        "top.taken: Box#(int)",
+        "top: Box#(Local)",
+        "top: Box#(int)",
+        "top: Outer#(Local)",
+    };
+    CHECK(names == expected);
+}
+
 TEST_CASE("string type not valid in constraint expression") {
     auto tree = SyntaxTree::fromText(R"(
 class C;
