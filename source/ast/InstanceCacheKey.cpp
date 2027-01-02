@@ -108,7 +108,7 @@ bool InstanceCacheKey::operator==(const InstanceCacheKey& other) const {
         else {
             auto& lt = lp->symbol.as<TypeParameterSymbol>().targetType.getType();
             auto& rt = rp->symbol.as<TypeParameterSymbol>().targetType.getType();
-            if (!lt.isMatchingAcrossElaborations(rt) && !lt.isIdenticalStructUnion(rt))
+            if (!lt.isMatchingAcrossElaborations(rt))
                 return false;
         }
     }

@@ -3249,6 +3249,40 @@ endmodule
     NO_COMPILATION_ERRORS;
 }
 
+TEST_CASE("Instance caching tells apart structs that are only written alike") {
+    auto tree = SyntaxTree::fromText(R"(
+package p;
+    typedef struct { int a; } S;
+endpackage
+
+package q;
+    typedef struct { int a; } S;
+endpackage
+
+module child #(type T = int);
+    if (type(T) == type(p::S)) begin : same
+    end
+endmodule
+
+module top;
+    child #(p::S) first();
+    child #(p::S) second();
+    child #(q::S) other();
+endmodule
+)");
+
+    Compilation compilation;
+    compilation.addSyntaxTree(tree);
+    NO_COMPILATION_ERRORS;
+
+    auto isShared = [&](std::string_view name) {
+        auto& inst = compilation.getRoot().lookupName<InstanceSymbol>(name);
+        return inst.getCanonicalBody() != nullptr;
+    };
+    CHECK(isShared("top.second"));
+    CHECK(!isShared("top.other"));
+}
+
 TEST_CASE("Incorrect generate loop regress -- GH #1328") {
     auto tree = SyntaxTree::fromText(R"(
 module Test;
